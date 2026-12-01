@@ -16,6 +16,7 @@
         [(ngModel)]='editingPath'
     )
     .sftp-breadcrumb.flex-grow-1(
+        #breadcrumb='',
         *ngIf='editingPath === null',
         (dblclick)='editPath()',
         [title]="'Double-click to type a path' | translate"

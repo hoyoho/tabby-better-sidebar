@@ -600,6 +600,18 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
     }
 
     ngAfterViewChecked (): void {
+        // The breadcrumb is one line that overflows to the right, with its
+        // scrollbar hidden. Left at `scrollLeft = 0` a deep path keeps showing
+        // the same leading segments, so navigating into a folder looks like
+        // the path never changed. Scrolling to the end keeps the folder just
+        // entered — the segment the user is actually looking for — on screen.
+        if (this.breadcrumbScrollPending) {
+            this.breadcrumbScrollPending = false
+            const breadcrumb = this.breadcrumbElement?.nativeElement
+            if (breadcrumb) {
+                breadcrumb.scrollLeft = breadcrumb.scrollWidth
+            }
+        }
         if (!this.backgroundMenuDirty) {
             return
         }
@@ -769,6 +781,10 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
             this.clearSelection()
         }
         this.resetRenderChunk()
+        // The crumbs are assigned synchronously by `super.navigate()` (before
+        // it awaits the listing), so the next render already shows the new
+        // path — request the scroll that brings its tail into view then.
+        this.breadcrumbScrollPending = true
         await super.navigate(newPath, fallbackOnError)
     }
 
@@ -1567,6 +1583,26 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
     goRoot (): void {
         void this.navigate('/')
     }
+
+    private breadcrumbElement?: ElementRef<HTMLElement>
+
+    /**
+     * The breadcrumb element, kept as a setter rather than a plain
+     * `@ViewChild` field because the element is not stable: its own `*ngIf`
+     * destroys it while the path editor is open and recreates it when the
+     * editor closes. A new element starts at `scrollLeft = 0`, so closing the
+     * pencil would otherwise drop the view straight back on the path's head —
+     * the exact symptom this scroll exists to prevent.
+     */
+    @ViewChild('breadcrumb') set breadcrumbRef (ref: ElementRef<HTMLElement>|undefined) {
+        this.breadcrumbElement = ref
+        if (ref) {
+            this.breadcrumbScrollPending = true
+        }
+    }
+
+    /** Set by a navigation or by the breadcrumb reappearing; consumed once in `ngAfterViewChecked()`, once the crumbs are laid out. */
+    private breadcrumbScrollPending = false
 
     get showColumnBorders (): boolean {
         return this.isToggleOn('sftpColumnBorders')

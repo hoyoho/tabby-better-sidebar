@@ -1,7 +1,7 @@
 import * as fs from 'fs'
 import * as os from 'os'
 import * as path from 'path'
-import { Component, ElementRef, EventEmitter, HostBinding, HostListener, NgZone, OnInit, Output } from '@angular/core'
+import { AfterViewChecked, Component, ElementRef, EventEmitter, HostBinding, HostListener, NgZone, OnInit, Output, ViewChild } from '@angular/core'
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap'
 import { ConfigService, MenuItemOptions, PlatformService, PromptModalComponent } from 'tabby-core'
 import { filesize } from 'filesize'
@@ -52,7 +52,7 @@ const LOCAL_GRID_TEMPLATE = '1.4rem minmax(0, 1fr) 4.2rem 5.2rem'
     selector: 'sidebar-plus-sftp-local',
     template: require('./sftpLocal.component.pug'),
 })
-export class SidebarPlusSftpLocalComponent implements OnInit {
+export class SidebarPlusSftpLocalComponent implements OnInit, AfterViewChecked {
     /** Absolute path of the local file the user asked to send to the remote pane. */
     @Output() uploadRequest = new EventEmitter<string>()
 
@@ -86,6 +86,24 @@ export class SidebarPlusSftpLocalComponent implements OnInit {
      */
     private navigateRequestId = 0
 
+    private breadcrumbElement?: ElementRef<HTMLElement>
+
+    /**
+     * Same reasoning as the remote pane's breadcrumb: the element is destroyed
+     * while the path editor is open and recreated when it closes, and a fresh
+     * element starts at `scrollLeft = 0`. Reading it as a setter means every
+     * reappearance gets scrolled to the current folder too.
+     */
+    @ViewChild('breadcrumb') set breadcrumbRef (ref: ElementRef<HTMLElement>|undefined) {
+        this.breadcrumbElement = ref
+        if (ref) {
+            this.breadcrumbScrollPending = true
+        }
+    }
+
+    /** Set when the crumbs change or reappear; consumed once in `ngAfterViewChecked()`, once they are laid out. */
+    private breadcrumbScrollPending = false
+
     /**
      * `fs.promises` answers are not guaranteed to re-enter the Angular zone,
      * and this pane's whole state is what they produce. Running the navigation
@@ -104,6 +122,17 @@ export class SidebarPlusSftpLocalComponent implements OnInit {
 
     ngOnInit (): void {
         void this.navigate(this.path)
+    }
+
+    ngAfterViewChecked (): void {
+        if (!this.breadcrumbScrollPending) {
+            return
+        }
+        this.breadcrumbScrollPending = false
+        const breadcrumb = this.breadcrumbElement?.nativeElement
+        if (breadcrumb) {
+            breadcrumb.scrollLeft = breadcrumb.scrollWidth
+        }
     }
 
     /** Read by the host when a remote file is double-clicked — the download lands here. */
@@ -407,6 +436,9 @@ export class SidebarPlusSftpLocalComponent implements OnInit {
         }
         this.pathSegments = segments
         this.canGoUp = path.dirname(this.path) !== this.path
+        // The crumbs just changed; ngAfterViewChecked() scrolls the bar to
+        // their end once they are laid out.
+        this.breadcrumbScrollPending = true
     }
 
     /**
