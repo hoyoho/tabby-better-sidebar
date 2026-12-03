@@ -161,3 +161,26 @@ export function isSelfOrDescendant (candidateId: string, ancestorId: string, gro
     }
     return false
 }
+
+export type BottomPanelKind = 'preview'|'session'|'none'
+
+/**
+ * Who owns the sidebar's bottom strip.
+ *
+ * A single decision, not two `*ngIf`s whose conditions have to stay
+ * complementary by hand: a multi-selection hides both panels (the selection
+ * bar above states the count, and either panel would read as "this one is the
+ * selection"), a single selected profile shows its preview when the last
+ * click allowed one, and the focused-session strip only takes the slot when
+ * nothing else does. `selectionCount` is passed in rather than read here so
+ * the rule is testable without the component.
+ */
+export function bottomPanelKind (selectionCount: number, hasPreview: boolean, hasSession: boolean): BottomPanelKind {
+    if (selectionCount > 1) {
+        return 'none'
+    }
+    if (hasPreview) {
+        return 'preview'
+    }
+    return hasSession ? 'session' : 'none'
+}

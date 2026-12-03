@@ -42,7 +42,7 @@ import { BetterPanelContribution, electBetterPanelHost, SIDEBAR_PANEL_TOKEN } fr
 import { TranslatableMessage } from '../i18nMessage'
 import { clampInViewport } from '../viewport'
 import { SidebarResizeController } from '../sidebarResize'
-import { CollapsableProfileGroup, intoCollapsable } from '../sidebarTreeModel'
+import { bottomPanelKind, CollapsableProfileGroup, intoCollapsable } from '../sidebarTreeModel'
 import { ActiveSession, ProfileBackedTab, SidebarPlusLiveStateService } from '../liveState.service'
 import { SidebarPlusWorkspaceStore } from '../workspaceStore.service'
 import { SidebarPlusTreeDragController } from '../treeDrag'
@@ -50,6 +50,36 @@ import { SidebarPlusProfileActionsService, ProfileTemplateEntry } from '../profi
 
 /** Must match $sidebar-resize-duration in sidebarTree.component.scss. */
 const RESIZE_ANIMATION_MS = 125
+
+/** Rows of the bottom-left profile preview. */
+interface PreviewPanelInfo {
+    name: string
+    host: string
+    user: string
+    port: string
+    protocol: string
+}
+
+/** Contents of the bottom-left focused-session strip. */
+interface SessionPanelInfo {
+    name: string
+    host: string
+    user: string
+    port: string
+    connected: boolean
+}
+
+/**
+ * The single panel that owns the sidebar's bottom strip.
+ *
+ * A discriminated union rather than two independent booleans: the preview and
+ * the session strip used to be two `*ngIf`s whose conditions had to stay
+ * complementary by hand, and hiding one simply revealed the other. Only one
+ * of these can exist here, by construction.
+ */
+type BottomPanel =
+    | { kind: 'preview', info: PreviewPanelInfo }
+    | { kind: 'session', info: SessionPanelInfo }
 
 @Component({
     selector: 'sidebar-plus-tree',
@@ -243,7 +273,16 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
     ////// SSH TUNNELS //////
     /** Live forwards are rendered by SidebarPlusActiveTunnelsComponent. */
 
-    /** Profile clicked in the tree, previewed in the bottom panel. */
+    /**
+     * The profile last clicked in the tree.
+     *
+     * Two jobs, both spelled out because the name alone would mislead: it is
+     * the "the preview has not been dismissed" gate — a focused session nulls
+     * it so the session strip can take the bottom slot back — and, while the
+     * selection still holds just that profile, the object the preview reads
+     * (no lookup needed on the common path). A Ctrl+click that leaves a
+     * different profile selected falls back to `profileById()`.
+     */
     previewProfile: PartialProfile<Profile>|null = null
     private configSubscription: Subscription|null = null
 
@@ -1823,11 +1862,11 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
     }
 
     /**
-     * Connection details of the focused SSH session, for the bottom panel:
+     * Connection details of the focused SSH session, for the bottom slot:
      * profile name plus user@host:port and a live/disconnected state. Null when
      * the focused tab is not an SSH session.
      */
-    get connectionInfo (): { name: string, host: string, user: string, port: string, protocol: string, connected: boolean }|null {
+    private get connectionInfo (): SessionPanelInfo|null {
         const tab = this.live.focusedTab()
         if (!tab || !isSSHTab(tab)) {
             return null
@@ -1842,7 +1881,6 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
             host: options.host ?? '',
             user: options.user ?? '',
             port: options.port != null ? String(options.port) : '22',
-            protocol: profile?.type ?? '',
             // Same signal Tabby's own sidebar uses: Tabby nulls `session` when
             // the session ends, so a non-null session is "connected" and null
             // is the dot going grey. No second state: a session either exists
@@ -1851,9 +1889,50 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
         }
     }
 
-    /** Details of the profile clicked in the tree, for the bottom panel. */
-    get previewInfo (): { name: string, host: string, user: string, port: string, protocol: string }|null {
-        const profile = this.previewProfile
+    /**
+     * The profile with this id as currently rendered.
+     *
+     * The pinned group and the filter results are synthetic lists and may hold
+     * a profile that is not in `profileGroups` (a workspace-hidden profile
+     * matching the filter, for instance), so both sources are searched.
+     */
+    private profileById (id: string): PartialProfile<Profile>|null {
+        for (const group of [...this.rootGroups, ...this.profileGroups]) {
+            const match = (group.profiles ?? []).find(profile => profile.id === id)
+            if (match) {
+                return match
+            }
+        }
+        return null
+    }
+
+    /**
+     * Details of the single selected profile, when the preview is allowed to
+     * describe it.
+     *
+     * Zero or several selected profiles are not this getter's business: none
+     * has a subject to describe, and `bottomPanelKind()` decides up front that
+     * neither panel shows. This one only answers "is there a preview subject,
+     * and what is it".
+     */
+    private get previewInfo (): PreviewPanelInfo|null {
+        // `previewProfile` is the "not dismissed" gate: a focused session
+        // clears it (the session strip takes the slot back), and the next click
+        // re-opens it.
+        if (!this.previewProfile) {
+            return null
+        }
+        const selected = this.drag.selectedProfileIds
+        if (selected.size !== 1) {
+            return null
+        }
+        const [profileId] = [...selected]
+        // Common path: the last clicked profile is still the selected one.
+        // Only a Ctrl+click that changed the selection after the click (the
+        // clicked profile removed, another left selected) needs the lookup.
+        const profile = this.previewProfile.id === profileId
+            ? this.previewProfile
+            : this.profileById(profileId)
         if (!profile) {
             return null
         }
@@ -1869,6 +1948,39 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
             port: options.port != null ? String(options.port) : '',
             protocol: provider ? this.i18n.t(provider.name) : (profile.type ?? ''),
         }
+    }
+
+    /**
+     * The one panel that owns the bottom strip, or null.
+     *
+     * `bottomPanelKind()` holds the precedence rule; this only fills the
+     * winning slot with the objects already computed for the decision, so the
+     * two template bindings cannot disagree about who owns it.
+     */
+    private bottomPanel (): BottomPanel|null {
+        const selectionCount = this.drag.selectedProfileIds.size
+        const preview = this.previewInfo
+        const session = this.connectionInfo
+        const kind = bottomPanelKind(selectionCount, preview !== null, session !== null)
+        if (kind === 'preview' && preview) {
+            return { kind: 'preview', info: preview }
+        }
+        if (kind === 'session' && session) {
+            return { kind: 'session', info: session }
+        }
+        return null
+    }
+
+    /** Contents of the bottom preview panel, or null when the session strip owns the slot. */
+    get bottomPreviewInfo (): PreviewPanelInfo|null {
+        const panel = this.bottomPanel()
+        return panel?.kind === 'preview' ? panel.info : null
+    }
+
+    /** Contents of the bottom session strip, or null when the preview owns the slot. */
+    get bottomSessionInfo (): SessionPanelInfo|null {
+        const panel = this.bottomPanel()
+        return panel?.kind === 'session' ? panel.info : null
     }
 
     ////// LIVE STATE DELEGATES //////
@@ -1893,11 +2005,12 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
     }
 
     /**
-     * A session gaining focus takes the bottom panel back from a profile
-     * preview: the two never show at the same time. The getters `previewInfo` /
-     * `connectionInfo` are re-evaluated on the next CD pass; without an
-     * explicit mark the panel swap can lag behind the focus event (observable
-     * callbacks run outside Angular's zone in some Electron input paths).
+     * A session gaining focus takes the bottom slot back from a profile
+     * preview. Nulling `previewProfile` dismisses the preview (it is that
+     * gate); `bottomSessionInfo` then resolves the slot to the session strip on
+     * the next CD pass. Without the explicit mark the swap can lag behind the
+     * focus event — observable callbacks run outside Angular's zone in some
+     * Electron input paths.
      */
     private tabStateChanged (): void {
         this.previewProfile = null
@@ -2198,10 +2311,30 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
         // HostListener at all (piège #15).
         // .selection-bar is excluded too: it is the readout of the selection,
         // so clicking it must not be what destroys it. Its own ✕ clears
-        // explicitly.
-        if (!target.closest('[data-profile-row], .selection-bar')) {
+        // explicitly. The two read-only panels at the bottom are excluded for
+        // the same reason: selecting their text to copy it is not a click
+        // "away" from the selected profile, and dropping the selection would
+        // also unmount the preview being copied.
+        // Marked with `data-keep-selection` in the template rather than listed
+        // here: adding a surface that must survive its own click means marking
+        // that element, not remembering to edit this handler.
+        if (!target.closest('[data-keep-selection]')) {
             this.clearSelection()
         }
+    }
+
+    /**
+     * Collapses a native text selection when a click lands in the tree.
+     *
+     * Chromium leaves the selection in place across a click on the profile
+     * rows — their own click handler calls preventDefault() — so the highlight
+     * would otherwise stay drawn over the *new* preview after the selection
+     * changes, since the table's text nodes are reused. Scoped to the tree:
+     * the two bottom panels are exactly where selecting text is legitimate,
+     * and the terminal/library are not this component's to clear.
+     */
+    clearTextSelection (): void {
+        window.getSelection()?.removeAllRanges()
     }
 
     ////// RENAME (context menu, inline — no modal) //////

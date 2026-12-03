@@ -152,7 +152,7 @@
     //- from one profile on: the count is the only statement of how many rows
     //- are held, since the rows themselves may have scrolled out of sight.
     //- Doubles as the transient confirmation once a move lands.
-    .selection-bar(*ngIf='(selectionActive || selectionNotice) && !sftpMode')
+    .selection-bar(*ngIf='(selectionActive || selectionNotice) && !sftpMode', data-keep-selection='1')
         .d-flex.align-items-center(*ngIf='selectionNotice')
             .fa.fa-fw.fas.fa-check.me-2
             span.me-auto {{ selectionNotice }}
@@ -176,7 +176,11 @@
             a.action((click)='restoreProfileInWorkspace(p)', [title]="'Show again' | translate", href='#')
                 .fa.fa-fw.fas.fa-eye
 
-    .sidebar-plus-tree.h-100(*ngIf='!showHiddenPanel && !sftpMode', (contextmenu)='onSidebarContextMenu($event)')
+    .sidebar-plus-tree.h-100(
+        *ngIf='!showHiddenPanel && !sftpMode',
+        (click)='clearTextSelection()',
+        (contextmenu)='onSidebarContextMenu($event)'
+    )
         .d-flex.flex-column.p-2.sidebar-plus-tree-container(
             cdkDropList,
             id='groups-root',
@@ -237,7 +241,7 @@
                                 [cdkDragDisabled]='filtering',
                                 [class.selected]='isProfileSelected(profile)',
                                 [class.drag-hidden]='isHiddenWhileDragging(profile)',
-                                data-profile-row='1',
+                                data-keep-selection='1',
                                 [attr.data-profile-id]='profile.id',
                                 (cdkDragStarted)='onProfileDragStarted(profile)',
                                 (cdkDragEnded)='onProfileDragEnded()',
@@ -783,35 +787,43 @@
         button.btn.btn-sm.btn-danger((click)='deleteWorkspace()') {{ 'Delete' | translate }}
         button.btn.btn-sm.btn-secondary((click)='closeContextMenu()') {{ 'Cancel' | translate }}
 
-//- Bottom connection-info panel: the focused SSH session's name and
-//- user@host:port, like Xshell's status strip. Sits above the plugin footer.
+//- The sidebar's bottom strip has exactly one owner at a time, and both
+//- panels are the same slot: `bottomPanelKind()` in sidebarTreeModel.ts decides
+//- between the profile preview, the focused-session strip, and nothing at all.
+//- The two getters below are that decision already resolved, so the template
+//- can never show both (or hide one and reveal the other by accident).
+//- Both carry `data-keep-selection`: a click inside them is how their text
+//- gets selected for copying, so it must not count as a click-away from the
+//- tree selection (see onDocumentClick()).
 //- Session indicator: the focused SSH session, hidden as soon as focus leaves
-//- an SSH tab. Suppressed while a profile preview is on screen.
-.sidebar-plus-connection(*ngIf='connectionInfo && !previewInfo')
-    span.conn-dot([class.connected]='connectionInfo.connected')
+//- an SSH tab. It only takes the slot when no single profile preview does, and
+//- a multi-selection hides both (the selection bar states the count).
+.sidebar-plus-connection(*ngIf='bottomSessionInfo', data-keep-selection='1')
+    span.conn-dot([class.connected]='bottomSessionInfo.connected')
     .conn-text
-        span.conn-name.no-wrap {{ connectionInfo.name }}
-        span.conn-addr.no-wrap {{ connectionInfo.user }}@{{ connectionInfo.host }}:{{ connectionInfo.port }}
+        span.conn-name.no-wrap {{ bottomSessionInfo.name }}
+        span.conn-addr.no-wrap {{ bottomSessionInfo.user }}@{{ bottomSessionInfo.host }}:{{ bottomSessionInfo.port }}
 
-//- Profile preview: the sidebar profile last clicked, independent of the
-//- session indicator above.
-.sidebar-plus-preview(*ngIf='previewInfo')
+//- Profile preview: the details of the single selected profile, when the
+//- preview owns the slot. Never the "last clicked" profile per se — see
+//- previewInfo's comment.
+.sidebar-plus-preview(*ngIf='bottomPreviewInfo', data-keep-selection='1')
     table.preview-table
         tr
             td.label {{ 'Name' | translate }}
-            td.value {{ previewInfo.name }}
+            td.value {{ bottomPreviewInfo.name }}
         tr
             td.label {{ 'Protocol' | translate }}
-            td.value {{ previewInfo.protocol }}
-        tr(*ngIf='previewInfo.host')
+            td.value {{ bottomPreviewInfo.protocol }}
+        tr(*ngIf='bottomPreviewInfo.host')
             td.label {{ 'Host' | translate }}
-            td.value {{ previewInfo.host }}
-        tr(*ngIf='previewInfo.port')
+            td.value {{ bottomPreviewInfo.host }}
+        tr(*ngIf='bottomPreviewInfo.port')
             td.label {{ 'Port' | translate }}
-            td.value {{ previewInfo.port }}
-        tr(*ngIf='previewInfo.user')
+            td.value {{ bottomPreviewInfo.port }}
+        tr(*ngIf='bottomPreviewInfo.user')
             td.label {{ 'Username' | translate }}
-            td.value {{ previewInfo.user }}
+            td.value {{ bottomPreviewInfo.user }}
 
 //- Footer bar at the bottom of the sidebar, in both views. Plugin signature +
 //- version on the left, settings gear on the right. Deliberately outside the

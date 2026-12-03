@@ -1293,6 +1293,11 @@ sidebar-plus-tree .sidebar-plus-connection {
     // makes the sidebar translucent, this panel also lets the wallpaper show
     // through instead of blocking it with an opaque fill.
     border-top: 1px solid var(--theme-secondary);
+    // Tabby's app-root turns `user-select` off for the whole window, which is
+    // right for the chrome but wrong for this readout: `user@host:port` is
+    // exactly what one wants to copy. Opt this panel back into text selection.
+    user-select: text;
+    cursor: text;
 
     .conn-dot {
         flex: none;
@@ -1330,6 +1335,11 @@ sidebar-plus-tree .sidebar-plus-preview {
     flex: 0 0 auto;
     padding: 6px 10px;
     border-top: 1px solid var(--theme-secondary);
+    // Same opt-in as .sidebar-plus-connection: the app root disables text
+    // selection for the whole window, and these rows (name, protocol, host,
+    // port, username) are facts the user may well want to copy.
+    user-select: text;
+    cursor: text;
 
     .preview-table {
         width: 100%;

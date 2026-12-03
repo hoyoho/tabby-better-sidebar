@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { groupIdFromContainerId, intoCollapsable, isSelfOrDescendant, isSyntheticGroupId, moveSelectionWithinArray, parentGroupIdFromGroupContainerId, renameOrderKey, sortGroupIdsByDepthDesc } from '../src/sidebarTreeModel.ts'
+import { bottomPanelKind, groupIdFromContainerId, intoCollapsable, isSelfOrDescendant, isSyntheticGroupId, moveSelectionWithinArray, parentGroupIdFromGroupContainerId, renameOrderKey, sortGroupIdsByDepthDesc } from '../src/sidebarTreeModel.ts'
 
 test('container ids decode to group ids', () => {
     assert.equal(groupIdFromContainerId('profiles-abc'), 'abc')
@@ -13,6 +13,27 @@ test('view groups are recognised as synthetic', () => {
     assert.equal(isSyntheticGroupId('favorites'), true)
     assert.equal(isSyntheticGroupId('search'), true)
     assert.equal(isSyntheticGroupId('ungrouped'), false)
+})
+
+test('bottomPanelKind gives the strip to the single selected profile', () => {
+    assert.equal(bottomPanelKind(1, true, true), 'preview')
+    assert.equal(bottomPanelKind(1, true, false), 'preview')
+})
+
+test('bottomPanelKind falls back to the session strip when no preview is available', () => {
+    assert.equal(bottomPanelKind(0, false, true), 'session')
+    // A single selection whose preview was dismissed by a focused session.
+    assert.equal(bottomPanelKind(1, false, true), 'session')
+})
+
+test('bottomPanelKind hides both panels under a multi-selection', () => {
+    assert.equal(bottomPanelKind(2, true, true), 'none')
+    assert.equal(bottomPanelKind(5, false, true), 'none')
+})
+
+test('bottomPanelKind shows nothing when there is nothing to show', () => {
+    assert.equal(bottomPanelKind(0, false, false), 'none')
+    assert.equal(bottomPanelKind(1, false, false), 'none')
 })
 
 test('intoCollapsable copies the group and sets the flag', () => {
