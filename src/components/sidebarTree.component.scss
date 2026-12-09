@@ -92,8 +92,13 @@ sidebar-plus-tree .view-mode-bar {
         }
 
         &.active {
-            background-color: var(--sidebar-plus-tab-active-bg, var(--theme-primary));
-            color: var(--theme-bg);
+            // Opaque --theme-primary on purpose (not the transparency-driven
+            // --sidebar-plus-tab-active-bg): --theme-primary-fg is contrast-
+            // tuned by Tabby against the opaque primary, so a faded fill made
+            // this label unreadable on a translucent sidebar. See
+            // applyBackgroundTransparency() for the full reasoning.
+            background-color: var(--theme-primary);
+            color: var(--theme-primary-fg);
             border-color: var(--theme-primary);
         }
     }
@@ -324,8 +329,10 @@ sidebar-plus-tree .active-sessions {
         }
 
         &.active {
-            background-color: var(--sidebar-plus-tab-active-bg, var(--theme-primary));
-            color: var(--theme-bg);
+            // Same reasoning as .view-mode-tab.active above: stay opaque so
+            // --theme-primary-fg keeps the contrast it was tuned for.
+            background-color: var(--theme-primary);
+            color: var(--theme-primary-fg);
             border-color: var(--theme-primary);
         }
 
@@ -460,7 +467,7 @@ sidebar-plus-tree .active-sessions {
         &:hover {
             opacity: 1;
             background-color: var(--theme-primary);
-            color: var(--theme-bg);
+            color: var(--theme-primary-fg);
         }
     }
 
@@ -985,7 +992,7 @@ sidebar-plus-tree .grabber {
 
     &.active {
         background-color: var(--theme-primary);
-        color: var(--theme-bg);
+        color: var(--theme-primary-fg);
         border-color: var(--theme-primary);
     }
 }

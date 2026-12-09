@@ -516,7 +516,13 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
             // View-mode tabs (profiles / sessions / sftp).
             host.style.setProperty('--sidebar-plus-tab-bg', mix('var(--theme-bg-more-2)', 0.55))
             host.style.setProperty('--sidebar-plus-tab-hover-bg', mix('var(--theme-secondary)', 0.6))
-            host.style.setProperty('--sidebar-plus-tab-active-bg', mix('var(--theme-primary)', 0.3))
+            // The *active* tab deliberately keeps an opaque --theme-primary fill
+            // instead of a translucent one. Its label uses --theme-primary-fg,
+            // which Tabby contrast-tunes against the OPAQUE primary; fading the
+            // fill with this slider used to drop that label below a readable
+            // contrast once the sidebar became see-through (user report:
+            // "半透明浓度拉到最左侧，文字就看不清"). A small control staying
+            // solid is the same call already made for the floating popups below.
             // Filter input.
             host.style.setProperty('--sidebar-plus-input-bg', mix('var(--theme-bg-more-2)', 0.55))
             host.style.setProperty('--sidebar-plus-input-focus-bg', mix('var(--theme-bg-more-2)', 0.3))
@@ -531,7 +537,6 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
                 '--sidebar-plus-actions-bg',
                 '--sidebar-plus-tab-bg',
                 '--sidebar-plus-tab-hover-bg',
-                '--sidebar-plus-tab-active-bg',
                 '--sidebar-plus-input-bg',
                 '--sidebar-plus-input-focus-bg',
                 '--sidebar-plus-popup-bg',

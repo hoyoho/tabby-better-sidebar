@@ -39,7 +39,7 @@ sidebar-plus-sftp-browser .sftp-filter-bar {
     &.active {
         opacity: 1;
         background-color: var(--theme-primary);
-        color: var(--theme-bg);
+        color: var(--theme-primary-fg);
         border-radius: .2rem;
     }
 }
