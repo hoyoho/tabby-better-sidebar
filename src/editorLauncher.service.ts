@@ -2,7 +2,15 @@ import { execFile, spawn } from 'child_process'
 import { existsSync } from 'fs'
 import { Inject, Injectable, Optional } from '@angular/core'
 import { ConfigService, FileProvider, NotificationsService } from 'tabby-core'
-import { electronRemote } from './electronRemote'
+
+function getIpcRenderer (): any|null {
+    try {
+        const req = (window as any).require ?? (global as any).require
+        return req?.('electron')?.ipcRenderer ?? null
+    } catch {
+        return null
+    }
+}
 
 /**
  * What a downloaded copy is handed to: the configured editor, or the OS's own
@@ -87,24 +95,21 @@ export class SidebarPlusEditorService {
     /**
      * The OS's own "choose an application" file dialog.
      *
-     * Opened through `@electron/remote`, not through Tabby's own helpers, for
-     * one reason: neither `FileProvider.selectAndStoreFile()` nor
+     * Opened through main-process IPC (`dialog:show-open`), not through Tabby's
+     * own helpers, because neither `FileProvider.selectAndStoreFile()` nor
      * `PlatformService.startUpload()` lets a caller set `defaultPath` or
-     * `filters`, so both land wherever the OS last left the dialog — in
-     * practice the Downloads folder, which is the last place an editor lives.
-     * Here it opens on the platform's applications directory and filters to
-     * runnable things.
+     * `filters`.
      *
      * Returns null on cancel and on a dialog that could not be opened at all.
      */
     async pickEditorPath (): Promise<string|null> {
-        const remote = electronRemote()
-        if (!remote) {
+        const ipc = getIpcRenderer()
+        if (!ipc) {
             return this.pickEditorPathFallback()
         }
         let result: { canceled: boolean, filePaths: string[] }
         try {
-            result = await remote.dialog.showOpenDialog(remote.getCurrentWindow(), {
+            result = await ipc.invoke('dialog:show-open', {
                 title: 'Choisir l\'éditeur des fichiers distants',
                 defaultPath: this.defaultEditorDirectory(),
                 buttonLabel: 'Utiliser cet éditeur',
@@ -114,16 +119,13 @@ export class SidebarPlusEditorService {
                 properties: ['openFile'],
             })
         } catch (e) {
-            // Resolvable but unusable — e.g. a build where the remote module is
-            // not enabled for this webContents. Tabby's own picker still works
-            // in that case, so this falls back rather than failing outright.
             console.warn('sidebar-plus: native file dialog unavailable, falling back', e)
             return this.pickEditorPathFallback()
         }
         if (result.canceled || !result.filePaths.length) {
             return null
         }
-        return this.resolveShortcut(result.filePaths[0], remote)
+        return this.resolveShortcut(result.filePaths[0], ipc)
     }
 
     /**
@@ -166,13 +168,16 @@ export class SidebarPlusEditorService {
      * deliberate), and storing the real executable also means the settings tab
      * shows what will actually run.
      */
-    private resolveShortcut (picked: string, remote: any): string {
+    private resolveShortcut (picked: string, ipc: any): string {
         if (process.platform !== 'win32' || !picked.toLowerCase().endsWith('.lnk')) {
             return picked
         }
         try {
-            const target = remote.shell.readShortcutLink(picked).target
-            return target || picked
+            const response: { ok: boolean, result?: { target?: string }, error?: string } = ipc.sendSync('shell:read-shortcut-link', picked)
+            if (!response.ok) {
+                throw new Error(response.error ?? 'Unknown error')
+            }
+            return response.result?.target || picked
         } catch (e) {
             this.notifications.error(`Impossible de lire le raccourci ${picked}`, String(e))
             return picked

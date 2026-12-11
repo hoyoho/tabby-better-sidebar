@@ -2,7 +2,6 @@ import * as path from 'path'
 import { NgZone } from '@angular/core'
 import { SidebarPlusNoticesService } from './notices.service'
 import { SFTPFile, SFTPPanelComponent } from 'tabby-ssh'
-import { electronRemote } from './electronRemote'
 import { readRemoteEntry } from './remoteEntry'
 import { downloadRemoteTree } from './remoteTree'
 import { SidebarPlusTempFilesService } from './tempFiles.service'
@@ -145,16 +144,19 @@ export class SftpDragOut {
             return false
         }
         const localPath = copy.localPath
-        const remote = electronRemote()
-        if (!remote) {
+        let ipc: any = null
+        try {
+            const req = (window as any).require ?? (global as any).require
+            ipc = req?.('electron')?.ipcRenderer ?? null
+        } catch {
+            ipc = null
+        }
+        if (!ipc) {
             this.notifications.error('Le glisser-déposer sortant n\'est pas disponible sur cette installation')
             return false
         }
         try {
-            remote.getCurrentWindow().webContents.startDrag({
-                file: localPath,
-                icon: remote.nativeImage.createFromDataURL(DRAG_ICON_DATA_URL),
-            })
+            ipc.send('window:start-drag', localPath, DRAG_ICON_DATA_URL)
             return true
         } catch (e) {
             this.notifications.error('Impossible de démarrer le glisser-déposer', String(e))

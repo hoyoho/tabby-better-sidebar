@@ -7,7 +7,7 @@ import packageJson from '../../package.json'
 import FuzzySearch from 'fuzzy-search'
 import { Subscription } from 'rxjs'
 import { CdkDragDrop } from '@angular/cdk/drag-drop'
-import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, HostBinding, HostListener, Inject, Injector, Input, NgZone, OnDestroy, OnInit, ViewChild } from '@angular/core'
+import { AfterViewChecked, ChangeDetectorRef, Component, ElementRef, HostBinding, HostListener, Inject, Injector, Input, NgZone, OnDestroy, OnInit, Optional, ViewChild } from '@angular/core'
 import { NgbModal } from '@ng-bootstrap/ng-bootstrap'
 import {
     AppService,
@@ -18,12 +18,12 @@ import {
     PlatformService,
     PartialProfileGroup,
     Profile,
+    ProfileEditHost,
     ProfileGroup,
     ProfileProvider,
     ProfilesService,
     TAB_COLORS,
 } from 'tabby-core'
-import { SettingsTabComponent } from 'tabby-settings'
 import { SidebarPlusSftpComponent } from './sftpPanel.component'
 import { TunnelsModalComponent } from './tunnelsModal.component'
 import { IconPickerModalComponent } from './iconPickerModal.component'
@@ -420,6 +420,7 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
         private elementRef: ElementRef<HTMLElement>,
         private live: SidebarPlusLiveStateService,
         private workspaceStore: SidebarPlusWorkspaceStore,
+        @Optional() private profileEditHost: ProfileEditHost|null = null,
     ) {
         this.drag = new SidebarPlusTreeDragController(
             this.config,
@@ -455,6 +456,7 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
             this.notices,
             this.i18n,
             this.profileProviders,
+            this.profileEditHost,
             {
                 getContextMenuProfile: () => this.contextMenuProfile,
                 getContextMenuGroup: () => this.contextMenuGroup,
@@ -2558,15 +2560,9 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
         this.openSettingsTab(election.settingsTabId)
     }
 
-    /** Reuses a Settings tab the user already had open rather than stacking a second one. */
+    /** Opens the Settings tab through the core ProfileEditHost contract. */
     private openSettingsTab (activeTab: string): void {
-        const existing = this.app.tabs.find(t => t instanceof SettingsTabComponent) as SettingsTabComponent|undefined
-        if (existing) {
-            existing.activeTab = activeTab
-            this.app.selectTab(existing)
-            return
-        }
-        this.app.openNewTabRaw({ type: SettingsTabComponent, inputs: { activeTab } })
+        this.profileEditHost?.openSettings(activeTab)
     }
 
     /**

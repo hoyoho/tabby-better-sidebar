@@ -6,7 +6,6 @@ import { NgbModal } from '@ng-bootstrap/ng-bootstrap'
 import { ConfigService, LocaleService, NotificationsService, PlatformService, PromptModalComponent, TranslateService } from 'tabby-core'
 import { SFTPContextMenuItemProvider, SFTPFile, SFTPPanelComponent } from 'tabby-ssh'
 import { SidebarPlusEditorService } from '../editorLauncher.service'
-import { electronRemote } from '../electronRemote'
 import { EmptyFileUpload } from '../sftpLocalTransfer'
 import { SftpDragOut } from '../sftpDragOut'
 import { OpenMode, SftpRemoteEditor } from '../sftpRemoteEdit'
@@ -449,10 +448,10 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
      */
     private downloadsAreIntercepted (): boolean {
         try {
-            return (electronRemote()?.session?.defaultSession?.listenerCount('will-download') ?? 0) > 0
+            const req = (window as any).require ?? (global as any).require
+            const ipc = req?.('electron')?.ipcRenderer
+            return !!ipc?.sendSync('session:has-will-download-listeners')
         } catch {
-            // Unreachable remote is not evidence of interception, and this is a
-            // fallback, not a gate: keep the route that works.
             return false
         }
     }

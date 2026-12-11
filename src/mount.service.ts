@@ -1,51 +1,46 @@
-import './hostChrome.scss'
-import { Injectable } from '@angular/core'
+import { Injectable, OnDestroy } from '@angular/core'
+import { Subscription } from 'rxjs'
 import { AppService, ConfigService, NotificationsService } from 'tabby-core'
 import { checkHost } from './hostCompat'
 
-/** Set on `body` while Tabby's own transfers menu is to stay out of the way. */
-const HIDE_NATIVE_TRANSFERS_CLASS = 'sidebar-plus-hide-native-transfers'
+const TRANSFERS_SUPPRESSION_OWNER = 'tabby-better-sidebar'
 
 /**
- * Host chrome the plugin still has to touch by hand.
+ * Host chrome bridge for the sidebar plugin.
  *
  * The sidebar itself is contributed through Tabby's `SidebarContribution`
- * (`kind: 'owner'`, see sidebarContribution.ts), so there is no DOM mounting
- * left. This service keeps the compatibility report and hides Tabby's own
- * transfers menu while the plugin shows those transfers itself.
+ * (`kind: 'owner'`, see sidebarContribution.ts). This service runs the startup
+ * compatibility report and suppresses Tabby's built-in transfers dropdown via
+ * `AppService.setNativeTransfersMenuSuppressed` while the plugin shows those
+ * transfers itself.
  */
 @Injectable({ providedIn: 'root' })
-export class SidebarPlusMountService {
-    /**
-     * Whether the host failed a precondition that leaves nothing worth running.
-     *
-     * Only the fatal verdict is kept. The per-feature detail is reported to the
-     * user and to the console, but nothing consumes it programmatically yet:
-     * retiring a single block (hiding the SFTP toggle when `SFTPPanelComponent`
-     * is gone) needs a way to switch a block off, which is what the
-     * "Interrupteurs par bloc" chantier builds.
-     */
+export class SidebarPlusMountService implements OnDestroy {
     private hostFatal = false
+    private readySub: Subscription|null = null
+    private configSub: Subscription|null = null
 
     constructor (
         private app: AppService,
         private config: ConfigService,
         private notifications: NotificationsService,
     ) {
-        this.app.ready$.subscribe(() => {
+        this.readySub = this.app.ready$.subscribe(() => {
             this.verifyHost()
             this.sync()
-            this.config.changed$.subscribe(() => this.sync())
+            this.configSub?.unsubscribe()
+            this.configSub = this.config.changed$.subscribe(() => this.sync())
         })
     }
 
-    /**
-     * Checks what this plugin needs from Tabby, and says so **once**.
-     *
-     * Run from `ready$` rather than the constructor, and once only — `sync()`
-     * re-runs on every `config.changed$`, so reporting from there would turn a
-     * broken host into a stream of toasts.
-     */
+    ngOnDestroy (): void {
+        this.readySub?.unsubscribe()
+        this.readySub = null
+        this.configSub?.unsubscribe()
+        this.configSub = null
+        this.app.setNativeTransfersMenuSuppressed(TRANSFERS_SUPPRESSION_OWNER, false)
+    }
+
     private verifyHost (): void {
         const report = checkHost()
         this.hostFatal = report.fatal
@@ -54,9 +49,6 @@ export class SidebarPlusMountService {
         }
 
         const lost = report.failed.map(p => p.feature).join(', ')
-        // console.error as well as the toast: a notification is gone in
-        // seconds, and this is exactly the kind of failure someone comes back
-        // to diagnose later.
         console.error(
             '[tabby-better-sidebar] Contrôle de compatibilité échoué :',
             report.failed.map(p => p.id).join(', '),
@@ -70,17 +62,10 @@ export class SidebarPlusMountService {
     }
 
     private sync (): void {
-        // Hiding Tabby's own transfers menu is only defensible while we show
-        // those transfers ourselves. Three ways that stops being true — the
-        // plugin switched off, the SFTP view switched off, the panel switched
-        // off — and in each of them hiding it would leave the user with *no*
-        // readout of a transfer at all, including transfers started by the
-        // native panel or another plugin, which our registry only ever
-        // mirrored. The setting keeps its value; only its effect is suspended.
         const enabled = !this.hostFatal && (this.config.store.sidebarPlus?.enabled ?? true)
         const sp = this.config.store.sidebarPlus
         const panelShown = (sp?.showSftp ?? true) && (sp?.showTransfers ?? true)
         const hide = enabled && panelShown && (sp?.hideNativeTransfersMenu ?? true)
-        document.body.classList.toggle(HIDE_NATIVE_TRANSFERS_CLASS, hide)
+        this.app.setNativeTransfersMenuSuppressed(TRANSFERS_SUPPRESSION_OWNER, hide)
     }
 }

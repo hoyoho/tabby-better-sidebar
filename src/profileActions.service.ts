@@ -7,6 +7,7 @@ import {
     PartialProfileGroup,
     PlatformService,
     Profile,
+    ProfileEditHost,
     ProfileGroup,
     ProfileProvider,
     ProfilesService,
@@ -16,7 +17,6 @@ import { SidebarPlusSettingsTabComponent } from './components/settingsTab.compon
 import { SnippetsModalComponent, SnippetsModalResult } from './components/snippetsModal.component'
 import { NoteModalComponent } from './components/noteModal.component'
 import { PasteGroupModalComponent, PasteResolution } from './components/pasteGroupModal.component'
-import { openProfileModal, PROFILE_MODAL_UNAVAILABLE } from './profileModal'
 import { buildPayload, countPayload, describePurge, isEmptyReport, parsePayload, PurgeLevel, PurgeReport, SharedGroup } from './groupShare'
 import { TranslatableMessage } from './i18nMessage'
 import { SidebarSnippet, SidebarWorkspace } from './configProvider'
@@ -80,8 +80,20 @@ export class SidebarPlusProfileActionsService {
         private notices: SidebarPlusNoticesService,
         private i18n: SidebarPlusI18nService,
         private profileProviders: ProfileProvider<Profile>[],
+        private profileEditHost: ProfileEditHost|null,
         private host: ProfileActionsHost,
     ) { }
+
+    private async openProfileEditorModal (
+        partialProfile: PartialProfile<Profile>,
+        provider: ProfileProvider<Profile>,
+    ): Promise<PartialProfile<Profile>|null> {
+        if (!this.profileEditHost) {
+            this.notifications.error(this.i18n.t('The Tabby profile window has changed — profile creation and editing are unavailable in this version'))
+            return null
+        }
+        return this.profileEditHost.editProfile({ partialProfile, provider })
+    }
 
     ////// RENAME //////
     async confirmRename (value: string): Promise<void> {
@@ -150,13 +162,7 @@ export class SidebarPlusProfileActionsService {
         base.name = ''
         this.host.closeContextMenu()
 
-        const modal = openProfileModal(this.ngbModal, base, entry.provider)
-        if (!modal) {
-            this.notifications.error(this.i18n.t(PROFILE_MODAL_UNAVAILABLE))
-            return
-        }
-
-        const result = await modal.result.catch(() => null) as PartialProfile<Profile>|null
+        const result = await this.openProfileEditorModal(base, entry.provider)
         if (!result) {
             return
         }
@@ -224,13 +230,7 @@ export class SidebarPlusProfileActionsService {
         // tree, and in `config.store` for anything reachable from it (piège
         // #12). tabby-settings and tabby-core's own tree both clone here too,
         // for the same reason.
-        const modal = openProfileModal(this.ngbModal, structuredClone(profile), provider)
-        if (!modal) {
-            this.notifications.error(this.i18n.t(PROFILE_MODAL_UNAVAILABLE))
-            return
-        }
-
-        const result = await modal.result.catch(() => null) as PartialProfile<Profile>|null
+        const result = await this.openProfileEditorModal(structuredClone(profile), provider)
         if (!result) {
             return
         }

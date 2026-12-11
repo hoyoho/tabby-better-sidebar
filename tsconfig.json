@@ -8,7 +8,10 @@
     // are vendored instead, straight from the installed app — see
     // src/types/tabby-ssh/PROVENANCE.md.
     "paths": {
-      "tabby-ssh": ["types/tabby-ssh"]
+      "tabby-core": ["../../tabby/tabby-core/typings/index.d.ts", "../node_modules/tabby-core"],
+      "tabby-settings": ["../../tabby/tabby-settings/typings/index.d.ts", "../node_modules/tabby-settings"],
+      "tabby-terminal": ["../../tabby/tabby-terminal/typings/index.d.ts", "../node_modules/tabby-terminal"],
+      "tabby-ssh": ["../../tabby/tabby-ssh/typings/index.d.ts", "types/tabby-ssh"]
     },
     "module": "es2020",
     "moduleResolution": "node",

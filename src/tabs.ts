@@ -1,4 +1,4 @@
-import { AppService, BaseTabComponent, SplitTabComponent } from 'tabby-core'
+import { AppService, BaseTabComponent, SessionTab, SplitTabComponent } from 'tabby-core'
 import { SSHTabComponent } from 'tabby-ssh'
 import { noteIdentityMismatch } from './hostCompat'
 
@@ -78,7 +78,7 @@ export function isLiveSSHTab (tab: SSHTabComponent): boolean {
  */
 export function findParentSplit (app: AppService, tab: BaseTabComponent): SplitTabComponent|null {
     for (const candidate of app.tabs) {
-        if (candidate instanceof SplitTabComponent && candidate.getAllTabs().includes(tab)) {
+        if (candidate instanceof SplitTabComponent && (candidate.getAllTabs() as BaseTabComponent[]).includes(tab)) {
             return candidate
         }
     }
@@ -94,7 +94,7 @@ export function focusTab (app: AppService, tab: BaseTabComponent): void {
     const split = findParentSplit(app, tab)
     if (split) {
         app.selectTab(split)
-        split.focus(tab)
+        split.focus(tab as SessionTab)
     } else {
         app.selectTab(tab)
     }

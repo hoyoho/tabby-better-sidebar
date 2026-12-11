@@ -34,9 +34,6 @@ const unescape = s => s.replace(/\\'/g, "'").replace(/\\\\/g, '\\')
 
 /** Chaînes que l'extraction lexicale ne peut pas voir : { file, constant }. */
 const EXTRA_SOURCES = [
-    // profileModal.ts a délibérément aucun accès à l'injecteur — la clé sort
-    // telle quelle, traduite par les deux appelants de sidebarTree.component.ts.
-    { file: 'profileModal.ts', constant: 'PROFILE_MODAL_UNAVAILABLE' },
     // Le titre de l'onglet de réglages : rendu par le template de tabby-settings
     // via `| translate`, donc invisible à l'extraction lexicale d'ici.
     { file: 'settings.ts', constant: 'SIDEBAR_TAB_TITLE' },
@@ -73,6 +70,9 @@ function collectSources () {
             }
         } else if (f.endsWith('.ts')) {
             for (const m of read(f).matchAll(new RegExp('i18n\\.t\\(\\s*' + STR, 'g'))) {
+                add(m[1], f)
+            }
+            for (const m of read(f).matchAll(new RegExp('(?<![.\\w])t\\(\\s*' + STR, 'g'))) {
                 add(m[1], f)
             }
             // `TranslatableMessage` literals (src/i18nMessage.ts): pure
