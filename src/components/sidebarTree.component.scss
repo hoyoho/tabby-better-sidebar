@@ -691,7 +691,7 @@ sidebar-plus-tree .active-sessions {
     box-sizing: border-box;
     border-radius: .3rem;
     box-shadow: 0 4px 12px rgba(0, 0, 0, .4);
-    background-color: var(--theme-bg-more-2);
+    background-color: var(--theme-bg-more-solid, var(--theme-bg-more-2));
     opacity: .9;
 
     .actions {
@@ -730,7 +730,7 @@ sidebar-plus-tree .active-sessions {
     padding: .25rem .5rem;
     border-radius: .3rem;
     box-shadow: 0 4px 12px rgba(0, 0, 0, .4);
-    background-color: var(--theme-bg-more-2);
+    background-color: var(--theme-bg-more-solid, var(--theme-bg-more-2));
     opacity: .9;
 
     profile-icon {
@@ -836,9 +836,10 @@ sidebar-plus-tree .grabber {
     min-width: 140px;
     padding: .25rem;
     border-radius: .3rem;
-    // Driven by --sidebar-plus-popup-bg so the floating menu follows the
-    // background plugin's slider. Falls back to opaque --theme-bg when off.
-    background-color: var(--sidebar-plus-popup-bg, var(--theme-bg));
+    // Driven by Tabby's --frost-tint / --theme-bg-more-solid contract so the
+    // floating menu stays readable over tree rows (opaque without vibrancy or
+    // with othersSolidPopups, frosted under vibrancy). Falls back to --theme-bg.
+    background-color: var(--frost-tint, var(--theme-bg-more-solid, var(--theme-bg)));
     border: 1px solid var(--theme-secondary);
     box-shadow: 0 4px 12px rgba(0, 0, 0, .4);
 
@@ -869,7 +870,7 @@ sidebar-plus-tree .grabber {
         cursor: pointer;
 
         &:hover {
-            background-color: var(--sidebar-plus-popup-hover-bg, var(--theme-secondary));
+            background-color: var(--theme-secondary);
         }
 
         // The icon-tile menu shows the icon being pinned instead of a generic
@@ -917,9 +918,9 @@ sidebar-plus-tree .grabber {
     // Bounded, and scrolls inside itself past that.
     max-height: calc(100vh - #{$sidebar-footer-height} - 1.5rem);
     overflow-y: auto;
-    // Driven by --sidebar-plus-popup-bg so the popup follows the background
-    // plugin's slider. Falls back to opaque --theme-bg when off.
-    background-color: var(--sidebar-plus-popup-bg, var(--theme-bg));
+    // Driven by Tabby's --frost-tint / --theme-bg-more-solid contract so the
+    // popup stays readable over tree rows. Falls back to --theme-bg.
+    background-color: var(--frost-tint, var(--theme-bg-more-solid, var(--theme-bg)));
     border: 1px solid var(--theme-secondary);
     box-shadow: 0 4px 12px rgba(0, 0, 0, .4);
 
@@ -1176,9 +1177,9 @@ sidebar-plus-tree .recent-profiles {
     padding: .3rem .4rem;
     border-radius: .3rem;
     font-size: .75rem;
-    // Follows the tree's own background variable so the floating bar tracks
-    // the background plugin's transparency slider instead of staying opaque.
-    background-color: var(--sidebar-plus-bg, var(--theme-bg-more-2));
+    // Follows Tabby's --frost-tint / --theme-bg-more-solid contract so the
+    // floating selection bar stays readable over the tree rows beneath it.
+    background-color: var(--frost-tint, var(--theme-bg-more-solid, var(--theme-bg-more-2)));
     border-left: 2px solid var(--theme-primary);
     box-shadow: 0 2px 10px rgba(0, 0, 0, .45);
 
@@ -1261,7 +1262,7 @@ sidebar-plus-tree .recent-profiles {
             cursor: pointer;
 
             &:hover {
-                background-color: var(--sidebar-plus-popup-hover-bg, var(--theme-secondary));
+                background-color: var(--theme-secondary);
             }
 
             profile-icon {
@@ -1377,11 +1378,11 @@ sidebar-plus-tree .sidebar-plus-footer {
     justify-content: space-between;
     gap: 8px;
     padding: 0 6px 0 10px;
-    // Driven by --sidebar-plus-footer-bg: the background plugin's footer
-    // slider mixes the sidebar's own surface (not an opaque black), so the
-    // footer stays readable and matches the session rows above it. Falls back
-    // to the sidebar background when the plugin is absent or disabled.
-    background-color: var(--sidebar-plus-footer-bg, var(--sidebar-plus-bg, var(--theme-bg-more-2)));
+    // Driven by --sidebar-plus-footer-bg when the background plugin's footer
+    // slider is active; otherwise transparent so it cleanly inherits
+    // <sidebar-plus-tree>'s surface without double-stacking two tinted layers
+    // under vibrancy (matching .sidebar-plus-connection and .sidebar-plus-preview).
+    background-color: var(--sidebar-plus-footer-bg, transparent);
     border-top: 1px solid var(--theme-secondary);
 
     .sidebar-plus-footer-brand {
@@ -1431,4 +1432,14 @@ sidebar-plus-tree .sidebar-plus-footer {
             color: inherit;
         }
     }
+}
+
+// Scoped to body.vibrancy so non-vibrancy mode creates no unnecessary
+// stacking context or GPU compositing layer.
+body.vibrancy .group-context-menu,
+body.vibrancy .group-context-submenu,
+body.vibrancy .icon-context-menu,
+body.vibrancy .create-popup,
+body.vibrancy .selection-bar {
+    backdrop-filter: var(--frost-backdrop, blur(var(--frost-blur, 16px)));
 }

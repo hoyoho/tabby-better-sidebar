@@ -496,8 +496,12 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
             backgroundFooterTransparent?: number
         } }).backgroundPlugin
 
-        // Each surface gets its own transparency factor so popups and inputs
+        // Each surface gets its own transparency factor so inputs and tabs
         // stay more legible than the tree rows when the sidebar is translucent.
+        // Floating popups and menus are NOT mixed here — they follow Tabby's
+        // `--frost-tint` / `--theme-bg-more-solid` contract instead of mixing
+        // against `--theme-bg` (which is itself alpha-tinted under vibrancy
+        // and would double-fade while bypassing `othersSolidPopups`).
         // `t` is 0..100 from the background plugin's sidebar slider. When the
         // plugin is off or t === 0 every variable falls back to the fully
         // opaque theme colour via the SCSS defaults.
@@ -524,13 +528,10 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
             // fill with this slider used to drop that label below a readable
             // contrast once the sidebar became see-through (user report:
             // "半透明浓度拉到最左侧，文字就看不清"). A small control staying
-            // solid is the same call already made for the floating popups below.
+            // solid is the same call already made for the floating popups.
             // Filter input.
             host.style.setProperty('--sidebar-plus-input-bg', mix('var(--theme-bg-more-2)', 0.55))
             host.style.setProperty('--sidebar-plus-input-focus-bg', mix('var(--theme-bg-more-2)', 0.3))
-            // Floating popups: keep mostly opaque so they stay readable.
-            host.style.setProperty('--sidebar-plus-popup-bg', mix('var(--theme-bg)', 0.25))
-            host.style.setProperty('--sidebar-plus-popup-hover-bg', mix('var(--theme-secondary)', 0.4))
         } else {
             ;[
                 '--sidebar-plus-bg',
@@ -541,8 +542,6 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
                 '--sidebar-plus-tab-hover-bg',
                 '--sidebar-plus-input-bg',
                 '--sidebar-plus-input-focus-bg',
-                '--sidebar-plus-popup-bg',
-                '--sidebar-plus-popup-hover-bg',
             ].forEach(v => host.style.removeProperty(v))
         }
 
@@ -550,10 +549,10 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
             const t = bg.backgroundFooterTransparent
             host.style.setProperty(
                 '--sidebar-plus-footer-bg',
-                // Mix the sidebar's own surface, not opaque black: the footer
-                // is part of the same panel as the session rows, and a black
-                // bar made the signature unreadable on light themes.
-                `color-mix(in srgb, var(--sidebar-plus-bg, var(--theme-bg-more-2)) ${100 - t}%, transparent)`,
+                // Mix directly from --theme-bg-more-2 instead of --sidebar-plus-bg
+                // so vibrancyTint, sidebar transparency, and footer transparency
+                // do not triple-multiply on the footer bar.
+                `color-mix(in srgb, var(--theme-bg-more-2) ${100 - t}%, transparent)`,
             )
         } else {
             host.style.removeProperty('--sidebar-plus-footer-bg')
