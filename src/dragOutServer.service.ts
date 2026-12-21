@@ -6,6 +6,7 @@ import { SFTPFile, SFTPPanelComponent } from 'tabby-ssh'
 import { SidebarPlusDropLocator } from './dropLocator.service'
 import { freeLocalName } from './localNames'
 import { SidebarPlusNoticesService } from './notices.service'
+import { SidebarPlusI18nService } from './i18n'
 import { readRemoteEntry } from './remoteEntry'
 import { downloadRemoteTree } from './remoteTree'
 import { SftpTransfers } from './transfers'
@@ -45,6 +46,8 @@ interface Offer {
      * claims the offer, this is the only party that can still say whose it was.
      */
     sessionLabel?: string
+    /** Numeric identity of the owning SSH tab, from `sessionKeyOf()`. */
+    sessionKey?: number
 }
 
 /**
@@ -114,7 +117,7 @@ class HttpFileDownload extends FileDownload {
         // a dismissed dialog left the loop reading the whole file out of the
         // server and writing it into a dead socket.
         if (this.clientGone || this.response.destroyed) {
-            throw new Error('Téléchargement abandonné')
+            throw new Error('Download cancelled')
         }
         if (!this.response.write(Buffer.from(buffer))) {
             await this.awaitDrain()
@@ -142,7 +145,7 @@ class HttpFileDownload extends FileDownload {
             }
             const onGone = (): void => {
                 cleanup()
-                reject(new Error('Téléchargement abandonné'))
+                reject(new Error('Download cancelled'))
             }
             this.response.once('drain', onDrain)
             this.response.once('close', onGone)
@@ -189,11 +192,12 @@ export class SidebarPlusDragOutServer {
         private notifications: SidebarPlusNoticesService,
         private zone: NgZone,
         platform: PlatformService,
+        private i18n: SidebarPlusI18nService,
     ) {
         // Built here rather than injected: `SftpTransfers` is a plain class the
         // SFTP panel constructs for itself, and the marker route needs the same
         // reporting — imposed path, progress in Tabby's own transfer list.
-        this.fileTransfers = new SftpTransfers(platform, this.notifications, this.transfers)
+        this.fileTransfers = new SftpTransfers(platform, this.notifications, this.transfers, this.i18n)
         // Started eagerly: `dragstart` is synchronous and cannot wait for a
         // listening socket, so the port has to be known before the first
         // gesture. Failing to start is not fatal — the caller falls back to the
@@ -244,8 +248,8 @@ export class SidebarPlusDragOutServer {
      * Synchronous by necessity: it is called from `dragstart`, where an `await`
      * would let the gesture start without the announcement.
      */
-    offer (sftp: SftpSession, item: SFTPFile, sessionLabel?: string): string|null {
-        const announced = this.announce('file', sftp, item, sessionLabel)
+    offer (sftp: SftpSession, item: SFTPFile, sessionLabel?: string, sessionKey?: number): string|null {
+        const announced = this.announce('file', sftp, item, sessionLabel, sessionKey)
         return announced?.url ?? null
     }
 
@@ -257,21 +261,21 @@ export class SidebarPlusDragOutServer {
      * the drop site, and therefore what the sweep looks for. Unique per gesture,
      * so two drags in flight cannot be confused for one another.
      */
-    offerMarker (sftp: SftpSession, item: SFTPFile, sessionLabel?: string): { url: string, markerName: string }|null {
-        const announced = this.announce('marker', sftp, item, sessionLabel)
+    offerMarker (sftp: SftpSession, item: SFTPFile, sessionLabel?: string, sessionKey?: number): { url: string, markerName: string }|null {
+        const announced = this.announce('marker', sftp, item, sessionLabel, sessionKey)
         if (!announced) {
             return null
         }
         return { url: announced.url, markerName: announced.token + MARKER_EXTENSION }
     }
 
-    private announce (kind: Offer['kind'], sftp: SftpSession, item: SFTPFile, sessionLabel?: string): { url: string, token: string }|null {
+    private announce (kind: Offer['kind'], sftp: SftpSession, item: SFTPFile, sessionLabel?: string, sessionKey?: number): { url: string, token: string }|null {
         if (!this.ready) {
             return null
         }
         this.pruneExpired()
         const token = crypto.randomBytes(24).toString('hex')
-        this.offers.set(token, { kind, sftp, item, expiresAt: Date.now() + OFFER_TTL_MS, sessionLabel })
+        this.offers.set(token, { kind, sftp, item, expiresAt: Date.now() + OFFER_TTL_MS, sessionLabel, sessionKey })
         return { url: `http://127.0.0.1:${this.port}/${token}`, token }
     }
 
@@ -336,7 +340,7 @@ export class SidebarPlusDragOutServer {
         // write it where it was dropped — so "terminé" is not ours to announce
         // (piège #58). The marker route below is not concerned: there, the
         // download *is* the final write, at a path we chose.
-        this.transfers.track(transfer, true, { remotePath: offer.item.fullPath, sessionLabel: offer.sessionLabel })
+        this.transfers.track(transfer, true, { remotePath: offer.item.fullPath, sessionLabel: offer.sessionLabel, sessionKey: offer.sessionKey })
         try {
             await offer.sftp.download(offer.item.fullPath, transfer)
         } catch (error) {
@@ -383,7 +387,7 @@ export class SidebarPlusDragOutServer {
         // entry arrive somewhere the user can find it rather than nowhere.
         const folder = destination ?? this.locator.fallbackFolder()
         if (!destination) {
-            this.notify(`${offer.item.name} : dossier de dépôt introuvable, livré dans ${folder}`)
+            this.notify(this.i18n.t('{name}: drop folder not found, delivered to {folder}', { name: offer.item.name, folder }))
         }
         await this.deliver(offer, folder)
     }
@@ -399,7 +403,7 @@ export class SidebarPlusDragOutServer {
     private async deliver (offer: Offer, folder: string): Promise<void> {
         const target = this.freeName(folder, offer.item.name)
         try {
-            const context = { sessionLabel: offer.sessionLabel }
+            const context = { sessionLabel: offer.sessionLabel, sessionKey: offer.sessionKey }
             if (offer.item.isDirectory) {
                 await downloadRemoteTree(
                     offer.sftp,
@@ -413,9 +417,9 @@ export class SidebarPlusDragOutServer {
                     offer.item.name, offer.item.size, offer.item.mode, context,
                 )
             }
-            this.notify(`${offer.item.name} déposé dans ${folder}`)
+            this.notify(this.i18n.t('{name} dropped in {folder}', { name: offer.item.name, folder }))
         } catch (error) {
-            this.notifyError(`${offer.item.name} n'a pas pu être déposé dans ${folder}`, String((error as Error)?.message ?? error))
+            this.notifyError(this.i18n.t('{name} could not be dropped in {folder}', { name: offer.item.name, folder }), String((error as Error)?.message ?? error))
         }
     }
 

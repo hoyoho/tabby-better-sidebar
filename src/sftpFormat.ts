@@ -72,21 +72,49 @@ export function isHidden (item: Pick<NameInfo, 'name'>): boolean {
     return item.name.startsWith('.')
 }
 
+export type SftpDateFormat = 'locale'|'dmy'|'iso'
+
+/** Anything else read from `config.yaml` falls back to `'locale'` rather than rendering empty cells. */
+export function normalizeSftpDateFormat (value: unknown): SftpDateFormat {
+    return value === 'dmy' || value === 'iso' ? value : 'locale'
+}
+
+function pad2 (value: number, width = 2): string {
+    return String(value).padStart(width, '0')
+}
+
 /**
  * Date only, no time — the full timestamp lives in the row tooltip.
  *
- * The locale is passed in rather than left to the JS default: Electron reports
- * en-US whatever the OS says, which would put `7/23/2026` in an otherwise
- * French panel — and, worse, silently swap day and month.
+ * In `locale` format, the locale is passed in rather than left to the JS
+ * default: Electron reports en-US whatever the OS says, which would silently
+ * swap day and month. `dmy` (`08/10/2026`) and `iso` (`2026-10-08`) use local
+ * time and fixed punctuation regardless of the locale.
  */
-export function shortDate (value: Date|string|number, locale: string): string {
+export function shortDate (value: Date|string|number, locale: string, format: SftpDateFormat = 'locale'): string {
     const d = value instanceof Date ? value : new Date(value)
-    return isNaN(d.getTime()) ? '' : d.toLocaleDateString(locale)
+    if (isNaN(d.getTime())) {
+        return ''
+    }
+    if (format === 'dmy') {
+        return `${pad2(d.getDate())}/${pad2(d.getMonth() + 1)}/${pad2(d.getFullYear(), 4)}`
+    }
+    if (format === 'iso') {
+        return `${pad2(d.getFullYear(), 4)}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`
+    }
+    return d.toLocaleDateString(locale)
 }
 
-export function fullDate (value: Date|string|number, locale: string): string {
+export function fullDate (value: Date|string|number, locale: string, format: SftpDateFormat = 'locale'): string {
     const d = value instanceof Date ? value : new Date(value)
-    return isNaN(d.getTime()) ? '' : d.toLocaleString(locale)
+    if (isNaN(d.getTime())) {
+        return ''
+    }
+    if (format === 'locale') {
+        return d.toLocaleString(locale)
+    }
+    const time = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`
+    return `${shortDate(d, locale, format)} ${time}`
 }
 
 /**

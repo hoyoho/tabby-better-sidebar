@@ -5,7 +5,7 @@ import { ForwardedPortConfig, PortForwardType, SSHTabComponent } from 'tabby-ssh
 import { SidebarPlusI18nService } from './i18n'
 import { SidebarPlusNoticesService } from './notices.service'
 import { PingState, SidebarPlusPingService } from './ping.service'
-import { formatSpeed, SidebarPlusTransfersService } from './transfersRegistry.service'
+import { formatSpeed, sessionKeyOf, SidebarPlusTransfersService } from './transfersRegistry.service'
 import { hostSupports } from './hostCompat'
 import { getAllOpenTabs, isLiveSSHTab, isSSHTab } from './tabs'
 import { formatTunnel, tunnelKey } from './tunnels'
@@ -311,6 +311,8 @@ export class SidebarPlusLiveStateService implements OnDestroy {
      * ambiguous otherwise.
      */
     private refreshActiveSessions (): void {
+        const focused = this.focusedTab()
+        this.transfers.setCurrentSession(sessionKeyOf(focused))
         const wantSessions = this.showActiveSessions
         const wantTunnels = this.showTunnels
 
@@ -354,7 +356,6 @@ export class SidebarPlusLiveStateService implements OnDestroy {
             return
         }
 
-        const focused = this.focusedTab()
         const sessions: ActiveSession[] = []
         const tunnels: ActiveTunnel[] = []
         const tunnelCounts = new Map<string, number>()
@@ -443,14 +444,15 @@ export class SidebarPlusLiveStateService implements OnDestroy {
                     localOwners.set(key, sessionName)
                 }
                 const detail = formatTunnel(forward)
+                const label = forward.description?.trim() || detail
                 tabRows.push({
                     tab: sshTab,
                     sessionName,
-                    label: forward.description?.trim() || detail,
+                    label,
                     detail,
                     url: SidebarPlusLiveStateService.tunnelUrl(forward),
                     state: 'live',
-                    tooltip: detail,
+                    tooltip: SidebarPlusLiveStateService.tunnelTooltip(label, detail, detail),
                     key,
                 })
                 if (profile?.id) {
@@ -816,6 +818,15 @@ export class SidebarPlusLiveStateService implements OnDestroy {
         return (profile.id && this.profileActivity.get(profile.id)) || null
     }
 
+    /**
+     * A tunnel row's tooltip, headed by its full label when that label is the
+     * user's description: `.no-wrap` may cut it short on the row, and the rest
+     * of the tooltip only gives the technical form.
+     */
+    private static tunnelTooltip (label: string, detail: string, body: string): string {
+        return label === detail ? body : `${label}\n${body}`
+    }
+
     private static sameTunnels (a: ActiveTunnel[], b: ActiveTunnel[]): boolean {
         return a.length === b.length && a.every((tunnel, i) =>
             tunnel.tab === b[i].tab &&
@@ -849,7 +860,11 @@ export class SidebarPlusLiveStateService implements OnDestroy {
                 // No browser button on a dead listener: the page could not load.
                 url: null,
                 state: 'waiting',
-                tooltip: this.i18n.t('{detail}: session cut, tunnel waiting to resume', { detail: row.detail }),
+                tooltip: SidebarPlusLiveStateService.tunnelTooltip(
+                    row.label,
+                    row.detail,
+                    this.i18n.t('{detail}: session cut, tunnel waiting to resume', { detail: row.detail }),
+                ),
                 key: row.key,
             })
         }
@@ -872,9 +887,13 @@ export class SidebarPlusLiveStateService implements OnDestroy {
                     detail: row.detail,
                     url: null,
                     state: 'lost' as const,
-                    tooltip: this.i18n.t(
-                        '{detail}: not restored after the reconnection. Only the tunnels saved in the profile are remounted; a tunnel added on the fly disappears with its session.',
-                        { detail: row.detail },
+                    tooltip: SidebarPlusLiveStateService.tunnelTooltip(
+                        row.label,
+                        row.detail,
+                        this.i18n.t(
+                            '{detail}: not restored after the reconnection. Only the tunnels saved in the profile are remounted; a tunnel added on the fly disappears with its session.',
+                            { detail: row.detail },
+                        ),
                     ),
                     key: row.key,
                 },

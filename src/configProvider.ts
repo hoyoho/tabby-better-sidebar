@@ -165,6 +165,13 @@ export class SidebarPlusConfigProvider extends ConfigProvider {
             sftpShowHidden: true,
             sftpColumnBorders: true,
             sftpZebra: true,
+            // Sort order of the SFTP listing (header click or display menu).
+            sftpSortKey: 'name' as 'name'|'date'|'size',
+            sftpSortDescending: false,
+            // Date format of the SFTP column and tooltip ('locale' | 'dmy' | 'iso').
+            sftpDateFormat: 'locale' as 'locale'|'dmy'|'iso',
+            // Favorite remote folders per profile id.
+            sftpFavorites: {} as Record<string, string[]>,
             // Hides Tabby's own transfers button and dropdown from the tab bar,
             // the plugin's own panel showing the same transfers and more. On by
             // default: left visible, the native dropdown *opens by itself* on
@@ -221,6 +228,15 @@ export class SidebarPlusConfigProvider extends ConfigProvider {
             // mid-session instead of letting them choose it once.
             workspaceSelectorMode: 'tabs' as 'tabs'|'dropdown',
             showFilter: true,
+            // Keyboard launch from the search (#15). Shift+Enter opens the
+            // result in a new pane of the active tab, on this side ('r', 'l',
+            // 't' or 'b', Tabby's SplitDirection). The search stays after a
+            // launch unless told otherwise, to open several in a row.
+            searchSplitSide: 'r' as 'r'|'l'|'t'|'b',
+            searchClearOnLaunch: false,
+            // Off by default since #19: exact case-insensitive substring match
+            // with name matches ranked first. Turn on to restore fuzzy matching.
+            searchFuzzy: false,
             // Éteints, les deux retirent leur entrée du menu contextuel et ce
             // qu'ils posent sur les lignes — sans toucher à ce qui est stocké :
             // la bibliothèque, les rattachements et les notes attendent d'être

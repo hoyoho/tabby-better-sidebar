@@ -8,6 +8,7 @@ import { BETTER_PANEL_EMBEDDED } from '../betterPanel'
 import { SidebarSnippet } from '../configProvider'
 import { SidebarPlusEditorService } from '../editorLauncher.service'
 import { hostSupports } from '../hostCompat'
+import { normalizeSftpDateFormat } from '../sftpFormat'
 import { SidebarPlusI18nService } from '../i18n'
 import { SidebarPlusSnippetsService } from '../snippets.service'
 
@@ -106,6 +107,18 @@ export class SidebarPlusSettingsTabComponent {
     get lblFilterBar (): string { return this.i18n.t('Filter bar') }
     get lblFilterBarHint (): string { return this.i18n.t('Searches the name, description, host and username.') }
     get lblFilterBarDesc (): string { return this.i18n.t('Search field and shortcut') }
+    get lblSplitSide (): string { return this.i18n.t('Shift+Enter opens a split') }
+    get lblSplitSideHint (): string { return this.i18n.t('Enter opens the highlighted result in a new tab; the arrows move the highlight.') }
+    get lblSplitSideDesc (): string { return this.i18n.t('Side of the active tab where the new pane opens.') }
+    get lblSideRight (): string { return this.i18n.t('To the right') }
+    get lblSideBelow (): string { return this.i18n.t('Below') }
+    get lblSideLeft (): string { return this.i18n.t('To the left') }
+    get lblSideAbove (): string { return this.i18n.t('Above') }
+    get lblClearOnLaunch (): string { return this.i18n.t('Clear the search after a launch') }
+    get lblClearOnLaunchDesc (): string { return this.i18n.t('Otherwise the results stay, to open several connections in a row.') }
+    get lblFuzzy (): string { return this.i18n.t('Approximate search') }
+    get lblFuzzyHint (): string { return this.i18n.t('Off, the search looks for the exact text, whatever the case.') }
+    get lblFuzzyDesc (): string { return this.i18n.t('Also finds the letters in order, even far apart.') }
     get lblSnippetsHint (): string { return this.i18n.t('A library of commands attached to profiles and folders.') }
     get lblSnippetsDesc (): string { return this.i18n.t('The "Snippets" entry of the right click and its dedicated tab.') }
     get lblNotes (): string { return this.i18n.t('Notes') }
@@ -147,6 +160,12 @@ export class SidebarPlusSettingsTabComponent {
     get lblKeyEsc (): string { return this.i18n.t('Esc') }
     get lblOptionCancel (): string { return this.i18n.t('Cancel: the safe answer (default)') }
     get lblOptionConfirm (): string { return this.i18n.t('Delete: Del then Enter in one gesture') }
+    get lblDateFormat (): string { return this.i18n.t('Date format') }
+    get lblDateFormatHint (): string { return this.i18n.t('The two fixed formats give the time in 24-hour format in the tooltip.') }
+    get lblDateFormatDesc (): string { return this.i18n.t('Date column and tooltip of the SFTP listing.') }
+    get lblDateLocale (): string { return this.i18n.t('Follow Tabby\'s language') }
+    get lblDateDmy (): string { return this.i18n.t('Day/month/year (08/10/2026)') }
+    get lblDateIso (): string { return this.i18n.t('ISO 8601 (2026-10-08)') }
     get lblTransfers (): string { return this.i18n.t('Transfer manager') }
     get lblTransfersHint (): string { return this.i18n.t('Also mirrors the transfers of the native SFTP panel.') }
     get lblTransfersDesc (): string { return this.i18n.t('Panel shown at the bottom of the sidebar.') }
@@ -294,6 +313,33 @@ export class SidebarPlusSettingsTabComponent {
         await this.config.save()
     }
 
+    get searchSplitSide (): string {
+        return this.config.store.sidebarPlus?.searchSplitSide ?? 'r'
+    }
+
+    async setSearchSplitSide (value: string): Promise<void> {
+        this.config.store.sidebarPlus.searchSplitSide = ['r', 'l', 't', 'b'].includes(value) ? value : 'r'
+        await this.config.save()
+    }
+
+    get searchClearOnLaunch (): boolean {
+        return this.config.store.sidebarPlus?.searchClearOnLaunch ?? false
+    }
+
+    async setSearchClearOnLaunch (value: boolean): Promise<void> {
+        this.config.store.sidebarPlus.searchClearOnLaunch = value
+        await this.config.save()
+    }
+
+    get searchFuzzy (): boolean {
+        return this.config.store.sidebarPlus?.searchFuzzy ?? false
+    }
+
+    async setSearchFuzzy (value: boolean): Promise<void> {
+        this.config.store.sidebarPlus.searchFuzzy = value
+        await this.config.save()
+    }
+
     get workspaceSelectorMode (): string {
         return this.config.store.sidebarPlus?.workspaceSelectorMode ?? 'tabs'
     }
@@ -318,6 +364,16 @@ export class SidebarPlusSettingsTabComponent {
 
     async setDeleteDefaultButton (value: string): Promise<void> {
         this.config.store.sidebarPlus.sftpDeleteDefaultButton = value
+        await this.config.save()
+    }
+
+    get dateFormat (): string {
+        return normalizeSftpDateFormat(this.config.store.sidebarPlus?.sftpDateFormat)
+    }
+
+    /** Applied at once: the date format is part of the SFTP listing's row cache signature. */
+    async setDateFormat (value: string): Promise<void> {
+        this.config.store.sidebarPlus.sftpDateFormat = normalizeSftpDateFormat(value)
         await this.config.save()
     }
 

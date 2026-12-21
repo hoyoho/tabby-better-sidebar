@@ -50,3 +50,24 @@ test('reuseListingRows formats only the entries that changed identity', () => {
     assert.equal(rows[0].label, 'old-a')
     assert.equal(rows[1].label, 'new-b')
 })
+
+test('sortAndFilterListing sorts by date and size with name tie-breaker and folders first', () => {
+    const dir = { ...entry('z-dir', { dir: true }), size: 0, modified: new Date(1000) }
+    const smallOld = { ...entry('b.txt'), size: 10, modified: new Date(2000) }
+    const smallNew = { ...entry('a.txt'), size: 10, modified: new Date(5000) }
+    const big = { ...entry('c.txt'), size: 500, modified: new Date(3000) }
+    const files = [smallOld, big, dir, smallNew]
+
+    assert.deepEqual(
+        sortAndFilterListing(files, { showHidden: true, foldersFirst: true, locale: 'en', sortKey: 'date', sortDescending: true }).map(f => f.name),
+        ['z-dir', 'a.txt', 'c.txt', 'b.txt'],
+    )
+    assert.deepEqual(
+        sortAndFilterListing(files, { showHidden: true, foldersFirst: true, locale: 'en', sortKey: 'size', sortDescending: true }).map(f => f.name),
+        ['z-dir', 'c.txt', 'a.txt', 'b.txt'],
+    )
+    assert.deepEqual(
+        sortAndFilterListing(files, { showHidden: true, foldersFirst: false, locale: 'en', sortKey: 'size', sortDescending: false }).map(f => f.name),
+        ['z-dir', 'a.txt', 'b.txt', 'c.txt'],
+    )
+})

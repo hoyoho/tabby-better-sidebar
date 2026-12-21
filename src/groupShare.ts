@@ -29,9 +29,10 @@ export const SHARE_VERSION = 1
  * - `secrets` — passwords, login scripts and vault references. Everything else
  *   travels, so the export pastes back as the folder it came from. This is the
  *   one for moving between one's own machines.
- * - `credentials` — the above, plus the username, the private keys, and the
- *   route to the host (jump host, proxies, forwarded ports). The host and port
- *   stay: a structure with no host pastes into something nobody can connect to.
+ * - `credentials` — the above, plus the username, the private keys, the
+ *   route to the host (jump host, proxies, forwarded ports) and the remote
+ *   start directory. The host and port stay: a structure with no host pastes
+ *   into something nobody can connect to.
  */
 export type PurgeLevel = 'secrets' | 'credentials'
 
@@ -45,7 +46,7 @@ export interface PurgeReport {
     vaultKeys: number
     /** Private key paths removed (level `credentials` only). */
     privateKeys: number
-    /** Usernames, jump hosts, proxies and forwarded ports (level `credentials` only). */
+    /** Usernames, jump hosts, proxies, forwarded ports and remote start directories (level `credentials` only). */
     credentials: number
     /** Fields caught by the name heuristic rather than by an explicit rule. */
     suspicious: number
@@ -64,7 +65,16 @@ export interface SharedProfile {
     color?: string
     weight?: number
     options?: Record<string, unknown>
+    /**
+     * The profile's note, filed under the new id on paste. Only at level
+     * `secrets`, and only while notes are switched on: a note is free text and
+     * may hold what the `credentials` level is meant to keep at home.
+     */
+    note?: string
 }
+
+/** Longest note accepted from a paste. A note typed in the modal has no limit, a clipboard does. */
+const MAX_SHARED_NOTE = 20000
 
 export interface SharedGroup {
     name?: string
@@ -135,6 +145,7 @@ const CREDENTIAL_FIELDS = [
     'httpProxyHost',
     'httpProxyPort',
     'forwardedPorts',
+    'cwd',
 ] as const
 
 /**
@@ -194,6 +205,7 @@ const PROFILE_OPTION_WHITELISTS: Record<string, readonly string[]> = {
         'algorithms', 'forwardedPorts',
         'socksProxyHost', 'socksProxyPort', 'httpProxyHost', 'httpProxyPort',
         'reuseSession', 'input',
+        'cwd', 'rememberCwd', 'term',
     ],
     telnet: [
         'host', 'port', 'inputMode', 'inputNewlines', 'outputMode', 'outputNewlines', 'input',
@@ -363,7 +375,12 @@ function purgeDefaults (defaults: Record<string, unknown>, level: PurgeLevel, re
  * today's export will be pasted back on this machine or handed to someone
  * else's.
  */
-function shareProfile (profile: PartialProfile<Profile>, level: PurgeLevel, report: PurgeReport): SharedProfile|null {
+function shareProfile (
+    profile: PartialProfile<Profile>,
+    level: PurgeLevel,
+    report: PurgeReport,
+    profileNotes: Record<string, unknown>,
+): SharedProfile|null {
     const whitelist = profile.type !== undefined ? PROFILE_OPTION_WHITELISTS[profile.type] : undefined
     if (!whitelist) {
         report.rejectedTypes++
@@ -386,6 +403,10 @@ function shareProfile (profile: PartialProfile<Profile>, level: PurgeLevel, repo
     if (profile.options && typeof profile.options === 'object') {
         out.options = purgeOptions(profile.options as Record<string, unknown>, level, report, whitelist)
     }
+    const note = profile.id && level === 'secrets' ? profileNotes[profile.id] : undefined
+    if (typeof note === 'string' && note.trim()) {
+        out.note = note.slice(0, MAX_SHARED_NOTE)
+    }
     return out
 }
 
@@ -406,12 +427,13 @@ export function shareGroup (
     allGroups: PartialProfileGroup<ProfileGroup>[],
     level: PurgeLevel,
     report: PurgeReport,
+    profileNotes: Record<string, unknown> = {},
     depth = 0,
 ): SharedGroup {
     const out: SharedGroup = {
         profiles: (group.profiles ?? [])
             .filter(p => !(p as PartialProfile<Profile> & { isTemplate?: boolean }).isTemplate)
-            .map(p => shareProfile(p, level, report))
+            .map(p => shareProfile(p, level, report, profileNotes))
             .filter((p): p is SharedProfile => p !== null),
         children: [],
     }
@@ -431,7 +453,7 @@ export function shareGroup (
     if (depth < MAX_DEPTH) {
         out.children = allGroups
             .filter(g => g.parentGroupId === group.id)
-            .map(child => shareGroup(child, allGroups, level, report, depth + 1))
+            .map(child => shareGroup(child, allGroups, level, report, profileNotes, depth + 1))
     }
     return out
 }
@@ -440,9 +462,10 @@ export function buildPayload (
     group: PartialProfileGroup<ProfileGroup>,
     allGroups: PartialProfileGroup<ProfileGroup>[],
     level: PurgeLevel,
+    profileNotes: Record<string, unknown> = {},
 ): SharePayload {
     const removed = emptyReport()
-    const shared = shareGroup(group, allGroups, level, removed)
+    const shared = shareGroup(group, allGroups, level, removed, profileNotes)
     return { format: SHARE_FORMAT, version: SHARE_VERSION, purge: level, removed, group: shared }
 }
 
@@ -596,6 +619,11 @@ function sanitiseGroup (raw: Record<string, unknown>, level: PurgeLevel, report:
             }
             if (rec.options && typeof rec.options === 'object' && !Array.isArray(rec.options)) {
                 profile.options = purgeOptions(rec.options as Record<string, unknown>, level, report, whitelist)
+            }
+            // Plain text, shown through Angular's interpolation like any note.
+            // Dropped at level `credentials`, whatever the payload carries.
+            if (level === 'secrets' && typeof rec.note === 'string' && rec.note.trim()) {
+                profile.note = rec.note.slice(0, MAX_SHARED_NOTE)
             }
             profiles.push(profile)
         }

@@ -24,8 +24,10 @@ export interface SftpDropHost {
     getSftp: () => SftpSession
     getPath: () => string
     getDisplayedFiles: () => SFTPFile[]
+    getFileByPath: (fullPath: string) => SFTPFile|null
     getSelection: () => Set<string>
     getSessionLabel: () => string|null
+    getSessionKey: () => number
     isDirectoryEntry: (item: SFTPFile) => boolean
     resolveSymlink: (item: SFTPFile) => Promise<SFTPFile>
     refreshListing: () => Promise<void>
@@ -226,7 +228,7 @@ export class SftpDropController {
         // Files only: a `DownloadURL` announces exactly one file, so a
         // directory cannot be offered this way and takes the route below.
         if (!isDirectory && this.dragServer.ready && event.dataTransfer) {
-            const url = this.dragServer.offer(this.host.getSftp(), item, this.host.getSessionLabel() ?? undefined)
+            const url = this.dragServer.offer(this.host.getSftp(), item, this.host.getSessionLabel() ?? undefined, this.host.getSessionKey())
             if (url) {
                 // Both, because both are on offer: copy towards the OS, move
                 // inside the panel. `effectAllowed` is the gate `dropEffect`
@@ -248,7 +250,7 @@ export class SftpDropController {
         // the same drag and the copy no longer takes a gesture of its own. The
         // two-step shape below is only reached when the server never started.
         if (isDirectory && this.canDragOutFolders && this.dragServer.ready && event.dataTransfer) {
-            const marker = this.dragServer.offerMarker(this.host.getSftp(), item, this.host.getSessionLabel() ?? undefined)
+            const marker = this.dragServer.offerMarker(this.host.getSftp(), item, this.host.getSessionLabel() ?? undefined, this.host.getSessionKey())
             if (marker) {
                 event.dataTransfer.effectAllowed = 'copyMove'
                 event.dataTransfer.setData('DownloadURL', `application/octet-stream:${marker.markerName}:${marker.url}`)
@@ -518,7 +520,7 @@ export class SftpDropController {
             return 'up'
         }
         const itemPath = (row as HTMLElement).dataset.path
-        const item = itemPath ? this.host.getDisplayedFiles().find(file => file.fullPath === itemPath) : null
+        const item = itemPath ? this.host.getFileByPath(itemPath) : null
         if (!item || !(this.host.isDirectoryEntry(item) || item.isSymlink)) {
             return null
         }
@@ -699,6 +701,7 @@ export class SftpDropController {
             this.registry.track(transfer, false, {
                 remotePath: planned.remotePath,
                 sessionLabel: this.host.getSessionLabel() ?? undefined,
+                sessionKey: this.host.getSessionKey(),
             })
             try {
                 await sftp.upload(planned.remotePath, transfer)

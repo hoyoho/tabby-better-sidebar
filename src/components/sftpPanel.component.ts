@@ -19,6 +19,7 @@ import { SSHTabComponent, SFTPFile } from 'tabby-ssh'
 import { getAllOpenTabs, isLiveSSHTab, isSSHTab } from '../tabs'
 import { SidebarPlusNoticesService } from '../notices.service'
 import { SidebarPlusI18nService } from '../i18n'
+import { sessionKeyOf } from '../transfersRegistry.service'
 import { SidebarPlusSftpBrowserComponent } from './sftpBrowser.component'
 import { SidebarPlusSftpLocalComponent } from './sftpLocal.component'
 
@@ -68,8 +69,10 @@ export class SidebarPlusSftpComponent implements OnInit, OnDestroy {
         }
         this.isActive = value
         if (value) {
+            this.startTicking()
             this.sync()
         } else {
+            this.stopTicking()
             this.releaseBoundPanel()
         }
     }
@@ -159,6 +162,8 @@ export class SidebarPlusSftpComponent implements OnInit, OnDestroy {
      */
     private sessionLostSince: number|null = null
     private subscription: Subscription|null = null
+    /** 1s sync poll — runs only while the SFTP view is active so Angular isn't poked while hidden. */
+    private tickSubscription: Subscription|null = null
     /** Tracks the focus changes *within* the active split tab, re-subscribed whenever the active tab changes. */
     private splitFocusSubscription: Subscription|null = null
     /**
@@ -195,23 +200,20 @@ export class SidebarPlusSftpComponent implements OnInit, OnDestroy {
             }),
         )
 
-        // No sync() call here on purpose: the first one is left to timer(0),
-        // which lands on the next tick, outside the change detection pass that
-        // is running right now — attachView() during CD is asking for trouble.
         this.subscription.add(
             merge(
                 this.app.activeTabChange$,
                 this.app.tabsChanged$,
-                // The focused tab can stay the same while its session comes up
-                // (or drops): nothing emits for that, so the bound tab is also
-                // re-evaluated on a slow tick. sync() returns immediately while
-                // the view is inactive, so this idles at near-zero cost.
-                timer(0, 1000),
             ).subscribe(() => this.sync()),
         )
+        if (this.isActive) {
+            this.startTicking()
+            this.sync()
+        }
     }
 
     ngOnDestroy (): void {
+        this.stopTicking()
         this.subscription?.unsubscribe()
         this.splitFocusSubscription?.unsubscribe()
         for (const ref of this.panels.values()) {
@@ -219,6 +221,25 @@ export class SidebarPlusSftpComponent implements OnInit, OnDestroy {
         }
         this.panels.clear()
         this.lastPaths.clear()
+    }
+
+    /**
+     * Runs the 1s poll only while the SFTP view is on screen. An RxJS timer
+     * runs inside Angular's zone, so keeping it permanently subscribed fired a
+     * change-detection pass on the profile tree every second even when hidden.
+     * Callers run sync() immediately on activation; timer(1000, 1000) handles
+     * ongoing polling afterwards.
+     */
+    private startTicking (): void {
+        if (!this.viewInitialized || this.tickSubscription) {
+            return
+        }
+        this.tickSubscription = timer(1000, 1000).subscribe(() => this.sync())
+    }
+
+    private stopTicking (): void {
+        this.tickSubscription?.unsubscribe()
+        this.tickSubscription = null
     }
 
     /**
@@ -548,6 +569,7 @@ export class SidebarPlusSftpComponent implements OnInit, OnDestroy {
             // is what triggers the first change detection pass, and that is
             // where ngOnInit() reads `session` to open the SFTP channel.
             ref.instance.session = tab.sshSession!
+            ref.instance.profileId = (tab as unknown as { profile?: { id?: string } }).profile?.id ?? null
             // Same fallback rule as the sessions list: the user's own rename
             // first, then the profile, then the live title. Shown on the
             // transfer lines this panel starts, so they can say whose they are.
@@ -556,6 +578,7 @@ export class SidebarPlusSftpComponent implements OnInit, OnDestroy {
                 || (tab as unknown as { profile?: { name?: string } }).profile?.name
                 || tab.title
                 || null
+            ref.instance.sessionKey = sessionKeyOf(tab)
             // Same window for `path`, and for the same reason — ngOnInit
             // navigates to it. Only set when there is something to restore, so
             // a first panel keeps the inherited default.
@@ -587,6 +610,7 @@ export class SidebarPlusSftpComponent implements OnInit, OnDestroy {
         if (!ref) {
             return
         }
+        ref.instance.closeFloatingMenus()
         this.rootNodeOf(ref).remove()
         this.appRef.detachView(ref.hostView)
     }
@@ -598,6 +622,7 @@ export class SidebarPlusSftpComponent implements OnInit, OnDestroy {
     }
 
     private destroyPanel (ref: ComponentRef<SidebarPlusSftpBrowserComponent>): void {
+        ref.instance.closeFloatingMenus()
         this.rootNodeOf(ref).remove()
         this.appRef.detachView(ref.hostView)
         ref.destroy()

@@ -1331,3 +1331,222 @@ msgstr "名称不能包含路径分隔符"
 
 msgid "Copy full path"
 msgstr "复制完整路径"
+
+msgid "Shift+Enter opens a split"
+msgstr "Shift+Enter 分屏打开"
+
+msgid "Enter opens the highlighted result in a new tab; the arrows move the highlight."
+msgstr "Enter 在新标签页中打开高亮的结果；方向键移动高亮。"
+
+msgid "Side of the active tab where the new pane opens."
+msgstr "新窗格在当前标签页中打开的位置。"
+
+msgid "To the right"
+msgstr "右侧"
+
+msgid "Below"
+msgstr "下方"
+
+msgid "To the left"
+msgstr "左侧"
+
+msgid "Above"
+msgstr "上方"
+
+msgid "Clear the search after a launch"
+msgstr "启动后清除搜索"
+
+msgid "Otherwise the results stay, to open several connections in a row."
+msgstr "否则结果保留，便于连续打开多个连接。"
+
+msgid "Approximate search"
+msgstr "模糊搜索"
+
+msgid "Off, the search looks for the exact text, whatever the case."
+msgstr "关闭时，搜索查找完全一致的文本，不区分大小写。"
+
+msgid "Also finds the letters in order, even far apart."
+msgstr "也会匹配按顺序出现的字母，即使相隔很远。"
+
+msgid "Date format"
+msgstr "日期格式"
+
+msgid "The two fixed formats give the time in 24-hour format in the tooltip."
+msgstr "两种固定格式在提示中以 24 小时制显示时间。"
+
+msgid "Date column and tooltip of the SFTP listing."
+msgstr "SFTP 列表的日期列和提示。"
+
+msgid "Follow Tabby's language"
+msgstr "跟随 Tabby 的语言"
+
+msgid "Day/month/year (08/10/2026)"
+msgstr "日/月/年（08/10/2026）"
+
+msgid "ISO 8601 (2026-10-08)"
+msgstr "ISO 8601（2026-10-08）"
+
+msgid "Favorite folders"
+msgstr "收藏的文件夹"
+
+msgid "Sort by this column"
+msgstr "按此列排序"
+
+msgid "preparing..."
+msgstr "准备中…"
+
+msgid "Sort by"
+msgstr "排序方式"
+
+msgid "Favorites are saved per profile, and this session has none."
+msgstr "收藏按配置保存，而此会话没有配置。"
+
+msgid "No favorites yet — add the current folder below."
+msgstr "还没有收藏——在下方添加当前文件夹。"
+
+msgid "Add the current folder"
+msgstr "添加当前文件夹"
+
+msgid "Remove the current folder"
+msgstr "移除当前文件夹"
+
+msgid "Collapse all"
+msgstr "全部折叠"
+
+msgid "Expand all"
+msgstr "全部展开"
+
+msgid "Belongs to another session ({label})"
+msgstr "属于另一个会话（{label}）"
+
+msgid "{name}: drop folder not found, delivered to {folder}"
+msgstr "{name}：未找到放置文件夹，已送达 {folder}"
+
+msgid "{name} dropped in {folder}"
+msgstr "{name} 已放入 {folder}"
+
+msgid "{name} could not be dropped in {folder}"
+msgstr "{name} 无法放入 {folder}"
+
+msgid "Choose the editor for remote files"
+msgstr "选择远程文件的编辑器"
+
+msgid "Use this editor"
+msgstr "使用此编辑器"
+
+msgid "All files"
+msgstr "所有文件"
+
+msgid "Applications"
+msgstr "应用程序"
+
+msgid "Could not read the shortcut {path}"
+msgstr "无法读取快捷方式 {path}"
+
+msgid "No file picker is available to choose an editor"
+msgstr "没有可用于选择编辑器的文件选择器"
+
+msgid "editor"
+msgstr "编辑器"
+
+msgid "Could not launch the editor {path}"
+msgstr "无法启动编辑器 {path}"
+
+msgid "Could not open the \"Open with\" dialog"
+msgstr "无法打开“打开方式”对话框"
+
+msgid "Editor remembered: {path} — change it in Settings → Better Sidebar"
+msgstr "已记住编辑器：{path}——可在 设置 → Better Sidebar 中更改"
+
+msgid "active sessions, SFTP and tunnels"
+msgstr "活动会话、SFTP 和隧道"
+
+msgid "the SFTP panel"
+msgstr "SFTP 面板"
+
+msgid "profile creation and editing"
+msgstr "配置的创建和编辑"
+
+msgid "tabby-better-sidebar cannot start on this version of Tabby — see the console for details"
+msgstr "tabby-better-sidebar 无法在此版本的 Tabby 上启动——详情请查看控制台"
+
+msgid "tabby-better-sidebar: {lost} — unavailable on this version of Tabby"
+msgstr "tabby-better-sidebar：{lost}——在此版本的 Tabby 上不可用"
+
+msgid "Profile"
+msgstr "配置"
+
+msgid "Dragging out to the OS is not available on this installation"
+msgstr "此安装不支持拖出到操作系统"
+
+msgid "Could not start the drag"
+msgstr "无法开始拖动"
+
+msgid "Could not prepare {name} for dragging"
+msgstr "无法准备 {name} 以供拖动"
+
+msgid "{name} is ready — drag it again to drop it"
+msgstr "{name} 已就绪——请再次拖动以放下"
+
+msgid "{name} has changed on the server — drag it again to get the current version"
+msgstr "{name} 已在服务器上更改——请再次拖动以获取当前版本"
+
+msgid "Could not download {path}"
+msgstr "无法下载 {path}"
+
+msgid "{name} opened — every save will be sent back to the server"
+msgstr "{name} 已打开——每次保存都会发回服务器"
+
+msgid "{name} has changed on the server, and your local copy has unsaved changes. Taking the server version will lose those local changes."
+msgstr "{name} 已在服务器上更改，而你的本地副本有未保存的修改。采用服务器版本将丢失这些本地修改。"
+
+msgid "Take the server version"
+msgstr "采用服务器版本"
+
+msgid "Could not refresh {name} from the server"
+msgstr "无法从服务器刷新 {name}"
+
+msgid "{name} was refreshed from the server"
+msgstr "{name} 已从服务器刷新"
+
+msgid "{name} has changed on the server since it was opened. Saving will overwrite those remote changes. Continue?"
+msgstr "{name} 自打开以来已在服务器上更改。保存将覆盖这些远程修改。是否继续？"
+
+msgid "{name} was not sent back — the remote file is untouched"
+msgstr "{name} 未发回——远程文件保持不变"
+
+msgid "{name} sent back to the server"
+msgstr "{name} 已发回服务器"
+
+msgid "Could not send {name} back"
+msgstr "无法发回 {name}"
+
+msgid "here"
+msgstr "此处"
+
+msgid "folder"
+msgstr "文件夹"
+
+msgid "profile"
+msgstr "配置"
+
+msgid "snippet default"
+msgstr "片段默认值"
+
+msgid "The download of {name} could not start"
+msgstr "{name} 的下载未能开始"
+
+msgid "no file at destination ({path})"
+msgstr "目标位置没有文件（{path}）"
+
+msgid "{actual} bytes at destination, {expected} expected"
+msgstr "目标位置为 {actual} 字节，预期 {expected} 字节"
+
+msgid "{name}: arrival not verified — {reason}"
+msgstr "{name}：未验证是否送达——{reason}"
+
+msgid "The upload of {name} could not start"
+msgstr "{name} 的上传未能开始"
+
+msgid "{name} was sent back, but its permissions could not be restored ({mode})"
+msgstr "{name} 已发回，但无法恢复其权限（{mode}）"

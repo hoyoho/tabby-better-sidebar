@@ -2,6 +2,7 @@ import { Injectable, OnDestroy } from '@angular/core'
 import { Subscription } from 'rxjs'
 import { AppService, ConfigService, NotificationsService } from 'tabby-core'
 import { checkHost } from './hostCompat'
+import { SidebarPlusI18nService } from './i18n'
 
 const TRANSFERS_SUPPRESSION_OWNER = 'tabby-better-sidebar'
 
@@ -24,6 +25,7 @@ export class SidebarPlusMountService implements OnDestroy {
         private app: AppService,
         private config: ConfigService,
         private notifications: NotificationsService,
+        private i18n: SidebarPlusI18nService,
     ) {
         this.readySub = this.app.ready$.subscribe(() => {
             this.verifyHost()
@@ -48,16 +50,16 @@ export class SidebarPlusMountService implements OnDestroy {
             return
         }
 
-        const lost = report.failed.map(p => p.feature).join(', ')
+        const lost = report.failed.map(p => this.i18n.t(p.feature.message, p.feature.params)).join(', ')
         console.error(
-            '[tabby-better-sidebar] Contrôle de compatibilité échoué :',
+            '[tabby-better-sidebar] Host compatibility check failed:',
             report.failed.map(p => p.id).join(', '),
-            '— cette version de Tabby ne fournit plus ce que le plugin attend.',
+            '— this version of Tabby no longer provides what the plugin expects.',
         )
         this.notifications.error(
             report.fatal
-                ? 'tabby-better-sidebar ne peut pas démarrer sur cette version de Tabby — voir la console pour le détail'
-                : `tabby-better-sidebar : ${lost} — indisponible sur cette version de Tabby`,
+                ? this.i18n.t('tabby-better-sidebar cannot start on this version of Tabby — see the console for details')
+                : this.i18n.t('tabby-better-sidebar: {lost} — unavailable on this version of Tabby', { lost }),
         )
     }
 

@@ -43,8 +43,12 @@ export class SidebarPlusActiveSessionsComponent {
     }
 
     toggleActiveSessions (): void {
-        this.activeSessionsCollapsed = !this.activeSessionsCollapsed
-        window.localStorage.sidebarPlusActiveSessionsCollapsed = this.activeSessionsCollapsed
+        this.setCollapsed(!this.activeSessionsCollapsed)
+    }
+
+    setCollapsed (collapsed: boolean): void {
+        this.activeSessionsCollapsed = collapsed
+        window.localStorage.sidebarPlusActiveSessionsCollapsed = collapsed
     }
 
     trackGroup (_: number, group: SessionGroup): string {

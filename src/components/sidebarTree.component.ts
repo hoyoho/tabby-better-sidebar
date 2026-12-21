@@ -22,8 +22,14 @@ import {
     ProfileGroup,
     ProfileProvider,
     ProfilesService,
+    SessionTab,
+    SplitDirection,
+    SplitTabComponent,
     TAB_COLORS,
+    TabsService,
 } from 'tabby-core'
+import { SidebarPlusActiveSessionsComponent } from './activeSessions.component'
+import { SidebarPlusActiveTunnelsComponent } from './activeTunnels.component'
 import { SidebarPlusSftpComponent } from './sftpPanel.component'
 import { TunnelsModalComponent } from './tunnelsModal.component'
 import { IconPickerModalComponent } from './iconPickerModal.component'
@@ -103,6 +109,10 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
      * absent while the sidebar shows the SFTP view.
      */
     @ViewChild('filterInput') filterInput?: ElementRef<HTMLInputElement>
+    /** The profile tree's scrolling box, read and restored around a reload (#17). */
+    @ViewChild('treeScroll') private treeScroll?: ElementRef<HTMLElement>
+    @ViewChild(SidebarPlusActiveSessionsComponent) private activeSessionsBlock?: SidebarPlusActiveSessionsComponent
+    @ViewChild(SidebarPlusActiveTunnelsComponent) private activeTunnelsBlock?: SidebarPlusActiveTunnelsComponent
     /**
      * Reference to the mounted SFTP panel, so openSessionSftp() can reach
      * past its own focus-follows-tab handshake and unfreeze a pin left
@@ -403,6 +413,7 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
         private config: ConfigService,
         private profilesService: ProfilesService,
         private app: AppService,
+        private tabsService: TabsService,
         private notifications: NotificationsService,
         private ngbModal: NgbModal,
         private zone: NgZone,
@@ -592,7 +603,9 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
             // the active workspace or drop the filter, both of which decide
             // what loadTreeItems() is supposed to build.
             this.reconcileHiddenBlocks()
-            void this.loadTreeItems()
+            // refreshKeepingView() preserves both active search results (#15)
+            // and scroll position across config saves (#17).
+            void this.refreshKeepingView()
             // Block toggles and the SFTP view switch are all read directly by
             // the live projection; rebuild it now rather than waiting for the
             // next poll or registry event.
@@ -846,7 +859,9 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
         // rather than fetching it.
         this.snippets.useGroups(rawGroupsSnapshot)
         this.profileGroups = profileGroups
-        this.rootGroups = rootGroups
+        if (!this.filter.trim()) {
+            this.rootGroups = rootGroups
+        }
         return true
     }
 
@@ -1109,6 +1124,166 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
         return this.filter.trim().length > 0
     }
 
+    /**
+     * Rows are tracked by id (#17). Every config save rebuilds the tree from
+     * fresh clones, so without this Angular threw away and recreated every
+     * row on each save.
+     */
+    trackGroup (_index: number, group: PartialProfileGroup<ProfileGroup>): string {
+        return group.id
+    }
+
+    trackProfile (index: number, profile: PartialProfile<Profile>): string|number {
+        return profile.id ?? index
+    }
+
+    /**
+     * `refreshTree()` for a config save, with the tree's scroll position put
+     * back once the new rows are rendered (#17).
+     */
+    private async refreshKeepingView (): Promise<void> {
+        const scroller = this.treeScroll?.nativeElement
+        const top = scroller?.scrollTop ?? 0
+        await this.refreshTree()
+        if (!scroller || !top) {
+            return
+        }
+        setTimeout(() => {
+            if (this.treeScroll?.nativeElement === scroller && scroller.scrollTop !== top) {
+                scroller.scrollTop = top
+            }
+        })
+    }
+
+    ////// KEYBOARD LAUNCH (#15) //////
+    /**
+     * The result row the arrows point at. Two ids rather than the profile
+     * alone: a profile can show up twice in the results (inside a matching
+     * folder and in the flat list).
+     */
+    keyboardGroupId: string|null = null
+    keyboardProfileId: string|null = null
+
+    private filterRequestId = 0
+
+    get searchSplitSide (): SplitDirection {
+        const side = this.config.store.sidebarPlus?.searchSplitSide
+        return side === 'l' || side === 't' || side === 'b' ? side : 'r'
+    }
+
+    get clearSearchOnLaunch (): boolean {
+        return this.config.store.sidebarPlus?.searchClearOnLaunch ?? false
+    }
+
+    /** Approximate matching (letters in order, even far apart), off by default since #19. */
+    get fuzzySearch (): boolean {
+        return this.config.store.sidebarPlus?.searchFuzzy ?? false
+    }
+
+    onFilterKeydown (event: KeyboardEvent): void {
+        if (event.isComposing || !this.filter.trim()) {
+            return
+        }
+        if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            event.preventDefault()
+            this.moveKeyboardHighlight(event.key === 'ArrowDown' ? 1 : -1)
+        } else if (event.key === 'Enter' && !event.ctrlKey && !event.altKey && !event.metaKey) {
+            event.preventDefault()
+            void this.launchHighlighted(event.shiftKey)
+        }
+    }
+
+    private visibleResultRows (): { groupId: string, profile: PartialProfile<Profile> }[] {
+        const rows: { groupId: string, profile: PartialProfile<Profile> }[] = []
+        const walk = (groups: PartialProfileGroup<CollapsableProfileGroup>[]): void => {
+            for (const group of groups) {
+                if (group.collapsed) {
+                    continue
+                }
+                for (const profile of group.profiles ?? []) {
+                    rows.push({ groupId: group.id, profile })
+                }
+                walk(group.children ?? [])
+            }
+        }
+        walk(this.rootGroups as PartialProfileGroup<CollapsableProfileGroup>[])
+        return rows
+    }
+
+    private highlightedRowIndex (rows: { groupId: string, profile: PartialProfile<Profile> }[]): number {
+        return rows.findIndex(row => row.groupId === this.keyboardGroupId && row.profile.id === this.keyboardProfileId)
+    }
+
+    private setKeyboardHighlight (row: { groupId: string, profile: PartialProfile<Profile> }|null): void {
+        this.keyboardGroupId = row?.groupId ?? null
+        this.keyboardProfileId = row?.profile.id ?? null
+    }
+
+    private resetKeyboardHighlight (preserve = false): void {
+        if (!this.filter.trim()) {
+            this.setKeyboardHighlight(null)
+            return
+        }
+        const rows = this.visibleResultRows()
+        if (preserve && this.highlightedRowIndex(rows) !== -1) {
+            return
+        }
+        this.setKeyboardHighlight(rows[0] ?? null)
+    }
+
+    private moveKeyboardHighlight (step: number): void {
+        const rows = this.visibleResultRows()
+        if (!rows.length) {
+            return
+        }
+        const current = this.highlightedRowIndex(rows)
+        const next = current === -1 ? 0 : Math.min(rows.length - 1, Math.max(0, current + step))
+        this.setKeyboardHighlight(rows[next])
+        setTimeout(() => {
+            document.querySelector('.sidebar-plus-tree a.tree-item.keyboard-active')?.scrollIntoView({ block: 'nearest' })
+        })
+    }
+
+    private async launchHighlighted (split: boolean): Promise<void> {
+        const rows = this.visibleResultRows()
+        const row = rows[this.highlightedRowIndex(rows)] ?? rows[0]
+        if (!row) {
+            return
+        }
+        if (split) {
+            await this.launchProfileInSplit(row.profile)
+        } else {
+            await this.launchProfile(row.profile)
+        }
+        if (this.clearSearchOnLaunch) {
+            this.clearFilter()
+        } else {
+            setTimeout(() => this.filterInput?.nativeElement.focus())
+        }
+    }
+
+    private async launchProfileInSplit (profile: PartialProfile<Profile>): Promise<void> {
+        const active = this.app.activeTab
+        if (!(active instanceof SplitTabComponent)) {
+            await this.launchProfile(profile)
+            return
+        }
+        const params = await this.profilesService.newTabParametersForProfile(this.withWorkspaceColor(profile))
+        if (!params) {
+            return
+        }
+        // In this Tabby fork, SplitTabComponent.addTab() only accepts SessionTab.
+        // Guard before creating the component so a non-session tab never gets orphaned.
+        if (SessionTab && !(params.type.prototype instanceof SessionTab)) {
+            await this.launchProfile(profile)
+            return
+        }
+        this.noticeUnansweredVariables(profile)
+        this.recordRecentProfile(profile)
+        const tab = this.tabsService.create(params) as unknown as SessionTab
+        await active.addTab(tab, active.getFocusedTab(), this.searchSplitSide)
+    }
+
     /** `Échap` in the field: drop the filter and hand the focus back, rather than leave a filter nobody can see the cause of. */
     clearFilter (): void {
         this.filter = ''
@@ -1116,11 +1291,30 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
         void this.onFilterChange()
     }
 
-    async onFilterChange (): Promise<void> {
+    private searchProfiles (searchable: PartialProfile<Profile>[], q: string): PartialProfile<Profile>[] {
+        const keys = ['name', 'description', 'options.host', 'options.user']
+        let found: PartialProfile<Profile>[]
+        let byName: Set<PartialProfile<Profile>>
+        if (this.fuzzySearch) {
+            found = new FuzzySearch(searchable, keys, { sort: false }).search(q)
+            byName = new Set(new FuzzySearch(found, ['name'], { sort: false }).search(q))
+        } else {
+            const contains = (value: unknown): boolean => typeof value === 'string' && value.toLowerCase().includes(q)
+            found = searchable.filter(p => contains(p.name) || contains((p as { description?: unknown }).description)
+                || contains((p as { options?: { host?: unknown } }).options?.host)
+                || contains((p as { options?: { user?: unknown } }).options?.user))
+            byName = new Set(found.filter(p => contains(p.name)))
+        }
+        return [...found.filter(p => byName.has(p)), ...found.filter(p => !byName.has(p))]
+    }
+
+    async onFilterChange (preserveHighlight = false): Promise<void> {
+        const requestId = ++this.filterRequestId
         const q = this.filter.trim().toLowerCase()
 
         if (q.length === 0) {
             this.rootGroups = this.applyFavorites(this.profilesService.buildGroupTree(this.profileGroups))
+            this.resetKeyboardHighlight()
             return
         }
 
@@ -1128,21 +1322,15 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
             includeBuiltin: this.config.store.terminal.showBuiltinProfiles,
             clone: true,
         })
+        if (requestId !== this.filterRequestId) {
+            return
+        }
 
         // Deliberately searches everywhere, ignoring the active workspace's
         // visibility filter — a workspace only controls what the *tree*
         // shows by default, it shouldn't make something unfindable by name.
-        //
-        // `options.host`/`options.user` alongside the name: fuzzy-search walks
-        // a dotted key, and a server one only remembers by address would
-        // otherwise be unreachable from here. Absent on a non-SSH profile,
-        // which the search simply skips.
         const searchable = profiles.filter(p => !p.isTemplate)
-        const matches: PartialProfile<Profile>[] = new FuzzySearch(
-            searchable,
-            ['name', 'description', 'options.host', 'options.user'],
-            { sort: false },
-        ).search(q)
+        const matches = this.searchProfiles(searchable, q)
 
         // Notes are searched in a second pass rather than as one more key of
         // the fuzzy search, which would have meant grafting the text onto each
@@ -1169,6 +1357,7 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
                 profiles: matches,
             },
         ]
+        this.resetKeyboardHighlight(preserveHighlight)
     }
 
     /**
@@ -1182,7 +1371,9 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
      * folder returned by a search that renders shut says nothing at all.
      */
     private matchingGroups (q: string): PartialProfileGroup<ProfileGroup>[] {
-        const matches = new FuzzySearch(this.rawGroupsSnapshot, ['name'], { sort: false }).search(q)
+        const matches = this.fuzzySearch
+            ? new FuzzySearch(this.rawGroupsSnapshot, ['name'], { sort: false }).search(q)
+            : this.rawGroupsSnapshot.filter(g => (g.name ?? '').toLowerCase().includes(q))
         if (!matches.length) {
             return []
         }
@@ -1234,7 +1425,7 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
     private async refreshTree (): Promise<void> {
         const applied = await this.loadTreeItems()
         if (applied && this.filter.trim()) {
-            await this.onFilterChange()
+            await this.onFilterChange(true)
         }
     }
 
@@ -1746,9 +1937,57 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
     ////// GROUP COLLAPSING //////
     toggleGroupCollapse (group: PartialProfileGroup<CollapsableProfileGroup>): void {
         group.collapsed = !group.collapsed
-        const profileGroupCollapsed = JSON.parse(window.localStorage.sidebarPlusGroupCollapsed ?? '{}')
+        const profileGroupCollapsed = SidebarPlusTreeComponent.readCollapsedTable()
         profileGroupCollapsed[group.id] = group.collapsed
         window.localStorage.sidebarPlusGroupCollapsed = JSON.stringify(profileGroupCollapsed)
+    }
+
+    /** `localStorage.sidebarPlusGroupCollapsed`: group id → folded. Per machine and global, not per workspace. */
+    private static readCollapsedTable (): Record<string, boolean> {
+        try {
+            return JSON.parse(window.localStorage.sidebarPlusGroupCollapsed ?? '{}')
+        } catch {
+            return {}
+        }
+    }
+
+    get anyGroupExpanded (): boolean {
+        return this.rootGroups.some(group => !(group as PartialProfileGroup<CollapsableProfileGroup>).collapsed)
+    }
+
+    toggleCollapseAll (): void {
+        if (this.filtering) {
+            return
+        }
+        const collapse = this.anyGroupExpanded
+        const table = SidebarPlusTreeComponent.readCollapsedTable()
+        const walk = (groups: PartialProfileGroup<CollapsableProfileGroup>[]): void => {
+            for (const group of groups) {
+                group.collapsed = collapse
+                table[group.id] = collapse
+                walk(group.children ?? [])
+            }
+        }
+        walk(this.rootGroups as PartialProfileGroup<CollapsableProfileGroup>[])
+        for (const group of this.profileGroups as PartialProfileGroup<CollapsableProfileGroup>[]) {
+            group.collapsed = collapse
+            table[group.id] = collapse
+        }
+        for (const group of this.rawGroupsSnapshot) {
+            table[group.id] = collapse
+        }
+        table.favorites = collapse
+        window.localStorage.sidebarPlusGroupCollapsed = JSON.stringify(table)
+
+        this.activeSessionsBlock?.setCollapsed(collapse)
+        this.recentProfilesCollapsed = collapse
+        window.localStorage.sidebarPlusRecentProfilesCollapsed = collapse
+        this.activeTunnelsBlock?.setCollapsed(collapse)
+    }
+
+    toggleCollapseAllFromMenu (): void {
+        this.toggleCollapseAll()
+        this.closeContextMenu()
     }
 
     ////// FAVORITES //////
@@ -1861,7 +2100,7 @@ export class SidebarPlusTreeComponent implements OnInit, OnDestroy, AfterViewChe
                 editable: false,
                 profiles: favoriteProfiles,
             } as PartialProfileGroup<ProfileGroup>,
-            false,
+            SidebarPlusTreeComponent.readCollapsedTable().favorites ?? false,
         )
 
         return [favoritesGroup, ...groups]

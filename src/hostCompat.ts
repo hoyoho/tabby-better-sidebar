@@ -1,5 +1,6 @@
 import { ProfileEditHost } from 'tabby-core'
 import { SSHTabComponent, SFTPPanelComponent, SFTPSession } from 'tabby-ssh'
+import { TranslatableMessage } from './i18nMessage'
 
 /**
  * What this plugin needs from its host, named one by one.
@@ -27,8 +28,8 @@ import { SSHTabComponent, SFTPPanelComponent, SFTPSession } from 'tabby-ssh'
  */
 export interface HostPrecondition {
     id: string
-    /** What the user loses when this one is not met — shown to them, so in French. */
-    feature: string
+    /** What the user loses when this one is not met — translated at display time. */
+    feature: TranslatableMessage
     /** True when the host still provides what this plugin needs. */
     check: () => boolean
     /** Whether failing this one leaves nothing worth mounting. */
@@ -41,17 +42,17 @@ const isClass = (x: unknown): boolean => typeof x === 'function'
 export const HOST_PRECONDITIONS: HostPrecondition[] = [
     {
         id: 'ssh-tab',
-        feature: 'les sessions actives, le SFTP et les tunnels',
+        feature: { message: 'active sessions, SFTP and tunnels' },
         check: () => isClass(SSHTabComponent),
     },
     {
         id: 'sftp-panel',
-        feature: 'le panneau SFTP',
+        feature: { message: 'the SFTP panel' },
         check: () => isClass(SFTPPanelComponent) && isClass(SFTPSession),
     },
     {
         id: 'edit-profile-modal',
-        feature: 'la création et l\'édition de profils',
+        feature: { message: 'profile creation and editing' },
         check: () => isClass(ProfileEditHost),
     },
 ]

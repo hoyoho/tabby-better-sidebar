@@ -2,6 +2,7 @@ import { execFile, spawn } from 'child_process'
 import { existsSync } from 'fs'
 import { Inject, Injectable, Optional } from '@angular/core'
 import { ConfigService, FileProvider, NotificationsService } from 'tabby-core'
+import { SidebarPlusI18nService } from './i18n'
 
 function getIpcRenderer (): any|null {
     try {
@@ -40,6 +41,7 @@ export class SidebarPlusEditorService {
     constructor (
         private config: ConfigService,
         private notifications: NotificationsService,
+        private i18n: SidebarPlusI18nService,
         // `@Optional()`: a multi-token with no registered provider throws on
         // injection rather than handing back an empty array, and this service
         // is a dependency of the whole SFTP browser — a Tabby build without a
@@ -110,9 +112,9 @@ export class SidebarPlusEditorService {
         let result: { canceled: boolean, filePaths: string[] }
         try {
             result = await ipc.invoke('dialog:show-open', {
-                title: 'Choisir l\'éditeur des fichiers distants',
+                title: this.i18n.t('Choose the editor for remote files'),
                 defaultPath: this.defaultEditorDirectory(),
-                buttonLabel: 'Utiliser cet éditeur',
+                buttonLabel: this.i18n.t('Use this editor'),
                 filters: this.editorFilters(),
                 // No `treatPackageAsDirectory`: on macOS an .app has to be
                 // selectable as one item, not browsed into.
@@ -147,19 +149,21 @@ export class SidebarPlusEditorService {
     }
 
     private editorFilters (): { name: string, extensions: string[] }[] {
+        const allFiles = this.i18n.t('All files')
+        const applications = this.i18n.t('Applications')
         if (process.platform === 'win32') {
             return [
-                { name: 'Applications', extensions: ['exe', 'com', 'bat', 'cmd', 'lnk'] },
-                { name: 'Tous les fichiers', extensions: ['*'] },
+                { name: applications, extensions: ['exe', 'com', 'bat', 'cmd', 'lnk'] },
+                { name: allFiles, extensions: ['*'] },
             ]
         }
         if (process.platform === 'darwin') {
             return [
-                { name: 'Applications', extensions: ['app'] },
-                { name: 'Tous les fichiers', extensions: ['*'] },
+                { name: applications, extensions: ['app'] },
+                { name: allFiles, extensions: ['*'] },
             ]
         }
-        return [{ name: 'Tous les fichiers', extensions: ['*'] }]
+        return [{ name: allFiles, extensions: ['*'] }]
     }
 
     /**
@@ -179,7 +183,7 @@ export class SidebarPlusEditorService {
             }
             return response.result?.target || picked
         } catch (e) {
-            this.notifications.error(`Impossible de lire le raccourci ${picked}`, String(e))
+            this.notifications.error(this.i18n.t('Could not read the shortcut {path}', { path: picked }), String(e))
             return picked
         }
     }
@@ -198,12 +202,12 @@ export class SidebarPlusEditorService {
     private async pickEditorPathFallback (): Promise<string|null> {
         const provider = this.fileProviders?.find(p => p.name === 'Filesystem')
         if (!provider) {
-            this.notifications.error('Aucun sélecteur de fichier disponible pour choisir un éditeur')
+            this.notifications.error(this.i18n.t('No file picker is available to choose an editor'))
             return null
         }
         let key: string
         try {
-            key = await provider.selectAndStoreFile('éditeur')
+            key = await provider.selectAndStoreFile(this.i18n.t('editor'))
         } catch {
             // Cancelled — the provider throws rather than returning null.
             return null
@@ -232,11 +236,11 @@ export class SidebarPlusEditorService {
             // ENOENT for a moved or uninstalled editor arrives asynchronously,
             // never as a throw from spawn() itself.
             child.on('error', e => {
-                this.notifications.error(`Impossible de lancer l'éditeur ${editorPath}`, String(e))
+                this.notifications.error(this.i18n.t('Could not launch the editor {path}', { path: editorPath }), String(e))
             })
             child.unref()
         } catch (e) {
-            this.notifications.error(`Impossible de lancer l'éditeur ${editorPath}`, String(e))
+            this.notifications.error(this.i18n.t('Could not launch the editor {path}', { path: editorPath }), String(e))
         }
     }
 
@@ -259,7 +263,7 @@ export class SidebarPlusEditorService {
     openWith (localPath: string, learn = false): void {
         execFile('rundll32.exe', ['shell32.dll,OpenAs_RunDLL', localPath], e => {
             if (e) {
-                this.notifications.error(`Impossible d'ouvrir la boîte « Ouvrir avec »`, String(e))
+                this.notifications.error(this.i18n.t('Could not open the "Open with" dialog'), String(e))
                 return
             }
             if (learn && !this.editorPath) {
@@ -322,7 +326,7 @@ for ($i = 0; $i -lt 20; $i++) {
             return
         }
         await this.setEditorPath(resolvedPath)
-        this.notifications.notice(`Éditeur mémorisé : ${resolvedPath} — modifiable dans Paramètres → Better Sidebar`)
+        this.notifications.notice(this.i18n.t('Editor remembered: {path} — change it in Settings → Better Sidebar', { path: resolvedPath }))
     }
 
     /**

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
-import { extension, fullDate, humanSize, isHidden, longMode, octalMode, sameEntry, shortDate } from '../src/sftpFormat.ts'
+import { extension, fullDate, humanSize, isHidden, longMode, normalizeSftpDateFormat, octalMode, sameEntry, shortDate } from '../src/sftpFormat.ts'
 
 test('octalMode masks to the permission bits', () => {
     assert.equal(octalMode({ mode: 0o100755 }), '755')
@@ -41,4 +41,19 @@ test('sameEntry compares the listing-relevant fields', () => {
     assert.equal(sameEntry(entry, { ...entry }), true)
     assert.equal(sameEntry(entry, { ...entry, size: 2 }), false)
     assert.equal(sameEntry(entry, { ...entry, modified: new Date(2000) }), false)
+})
+
+test('normalizeSftpDateFormat falls back to locale for unknown values', () => {
+    assert.equal(normalizeSftpDateFormat('dmy'), 'dmy')
+    assert.equal(normalizeSftpDateFormat('iso'), 'iso')
+    assert.equal(normalizeSftpDateFormat('locale'), 'locale')
+    assert.equal(normalizeSftpDateFormat('bogus'), 'locale')
+})
+
+test('shortDate and fullDate format fixed dmy and iso dates in local time', () => {
+    const d = new Date(2026, 9, 8, 9, 5, 3)
+    assert.equal(shortDate(d, 'en-US', 'dmy'), '08/10/2026')
+    assert.equal(shortDate(d, 'en-US', 'iso'), '2026-10-08')
+    assert.equal(fullDate(d, 'en-US', 'dmy'), '08/10/2026 09:05:03')
+    assert.equal(fullDate(d, 'en-US', 'iso'), '2026-10-08 09:05:03')
 })

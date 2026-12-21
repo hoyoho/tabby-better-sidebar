@@ -427,7 +427,8 @@ export class SidebarPlusProfileActionsService {
         if (!group) {
             return
         }
-        const payload = buildPayload(group, this.host.getRawGroupsSnapshot(), level)
+        const notes = this.host.notesEnabled() ? (this.config.store.sidebarPlus?.profileNotes ?? {}) : {}
+        const payload = buildPayload(group, this.host.getRawGroupsSnapshot(), level, notes)
         this.platform.setClipboard({ text: JSON.stringify(payload, null, 2) })
 
         const { folders, profiles } = countPayload(payload.group)
@@ -567,7 +568,7 @@ export class SidebarPlusProfileActionsService {
             // `config.store.profiles` is the plugin's own object, never one
             // parsed off the clipboard. `newProfile()` mints the id.
             const profile = {
-                name: shape.name || 'Profil',
+                name: shape.name || this.i18n.t('Profile'),
                 type: shape.type,
                 icon: shape.icon,
                 color: shape.color,
@@ -576,6 +577,13 @@ export class SidebarPlusProfileActionsService {
                 group: groupId,
             } as PartialProfile<Profile>
             await this.profilesService.newProfile(profile)
+            if (shape.note && profile.id) {
+                this.config.store.sidebarPlus ??= {}
+                this.config.store.sidebarPlus.profileNotes = {
+                    ...(this.config.store.sidebarPlus.profileNotes ?? {}),
+                    [profile.id]: shape.note,
+                }
+            }
             profiles++
             if (shape.type) {
                 types.push(shape.type)

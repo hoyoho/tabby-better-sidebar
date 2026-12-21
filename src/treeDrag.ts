@@ -419,12 +419,21 @@ export class SidebarPlusTreeDragController {
      * what is measured is exactly what the user is pointing at.
      */
     private updateHoveredProfile (x: number, y: number): void {
+        const row = this.rowUnderPointer(x, y, 'data-profile-id', this.draggedProfileId)
+        if (row) {
+            this.hoveredProfileId = row.dataset.profileId ?? null
+            return
+        }
+        // Other rows of a dragged multi-selection use `visibility: hidden`
+        // (drag-hidden), so elementsFromPoint skips them. Measure only those
+        // few rows as a fallback so moveSelectionWithinArray() still anchors
+        // beneath the unselected row above the pointer.
         this.hoveredProfileId = null
-        const rows = document.querySelectorAll<HTMLElement>('.sidebar-plus-tree a.tree-item[data-profile-id]')
-        for (const row of Array.from(rows)) {
-            const rect = row.getBoundingClientRect()
+        const hidden = document.querySelectorAll<HTMLElement>('.sidebar-plus-tree a.tree-item.drag-hidden[data-profile-id]')
+        for (const candidate of Array.from(hidden)) {
+            const rect = candidate.getBoundingClientRect()
             if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom) {
-                this.hoveredProfileId = row.dataset.profileId ?? null
+                this.hoveredProfileId = candidate.dataset.profileId ?? null
                 return
             }
         }
@@ -640,24 +649,39 @@ export class SidebarPlusTreeDragController {
     }
 
     /**
-     * Hit-tests the folder rows directly rather than going through
-     * `document.elementFromPoint`: the drop-zone overlays defined in the scss
-     * cover the lower half of a row and would answer instead of the row
-     * itself, and they are exactly what is unreliable here.
+     * The folder row under the pointer, using a single `elementsFromPoint`
+     * hit test instead of measuring every rendered row on each mousemove.
+     * `elementsFromPoint` walks through overlays covering the lower half of a
+     * row, which `elementFromPoint` would miss.
      */
     private updateHoveredGroup (x: number, y: number): void {
-        this.hoveredGroupId = null
-        const rows = document.querySelectorAll<HTMLElement>('.sidebar-plus-tree a.tree-item[data-group-id]')
-        for (const row of Array.from(rows)) {
-            const rect = row.getBoundingClientRect()
-            // Lower half only: the upper half keeps meaning "reorder next to
-            // this folder", matching the resting drop-zone geometry so the
-            // gesture is the same whichever way CDK happens to resolve it.
-            if (x >= rect.left && x <= rect.right && y >= rect.top + rect.height / 2 && y <= rect.bottom) {
-                this.hoveredGroupId = row.dataset.groupId ?? null
-                return
+        const row = this.rowUnderPointer(x, y, 'data-group-id', this.draggedGroupId)
+        // Lower half only: the upper half keeps meaning "reorder next to
+        // this folder", matching the resting drop-zone geometry so the
+        // gesture is the same whichever way CDK happens to resolve it.
+        const rect = row?.getBoundingClientRect()
+        this.hoveredGroupId = row && rect && y >= rect.top + rect.height / 2
+            ? row.dataset.groupId ?? null
+            : null
+    }
+
+    private rowUnderPointer (
+        x: number,
+        y: number,
+        attribute: 'data-group-id'|'data-profile-id',
+        skipId: string|null,
+    ): HTMLElement|null {
+        for (const element of document.elementsFromPoint(x, y)) {
+            const row = element.closest<HTMLElement>(`.sidebar-plus-tree a.tree-item[${attribute}]`)
+            if (!row) {
+                continue
+            }
+            const id = attribute === 'data-group-id' ? row.dataset.groupId : row.dataset.profileId
+            if (id && id !== skipId) {
+                return row
             }
         }
+        return null
     }
 
     /** Called from the component's single document:mousemove HostListener — see onDocumentMouseMove() there. */
@@ -856,6 +880,15 @@ export class SidebarPlusTreeDragController {
         // is deliberately untouched, see the service.
         this.snippets.forget(id)
         this.host.moveNote(id, null)
+
+        // Favorite SFTP folders are keyed by profile id. Copy, drop, reassign
+        // — like notes, so nested mutations actually persist.
+        if (kind === 'profile' && id in (sidebarPlus.sftpFavorites ?? {})) {
+            const sftpFavorites: Record<string, string[]> = { ...sidebarPlus.sftpFavorites }
+            // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+            delete sftpFavorites[id]
+            sidebarPlus.sftpFavorites = sftpFavorites
+        }
 
         if (kind === 'group') {
             // Collapsed state lives in localStorage, not in config.yaml — same

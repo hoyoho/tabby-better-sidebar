@@ -1331,3 +1331,222 @@ msgstr "El nombre no puede contener separadores de ruta"
 
 msgid "Copy full path"
 msgstr "Copiar ruta completa"
+
+msgid "Shift+Enter opens a split"
+msgstr "Mayús+Intro abre una división"
+
+msgid "Enter opens the highlighted result in a new tab; the arrows move the highlight."
+msgstr "Intro abre el resultado resaltado en una pestaña nueva; las flechas mueven el resaltado."
+
+msgid "Side of the active tab where the new pane opens."
+msgstr "Lado de la pestaña activa donde se abre el nuevo panel."
+
+msgid "To the right"
+msgstr "A la derecha"
+
+msgid "Below"
+msgstr "Debajo"
+
+msgid "To the left"
+msgstr "A la izquierda"
+
+msgid "Above"
+msgstr "Encima"
+
+msgid "Clear the search after a launch"
+msgstr "Borrar la búsqueda tras un lanzamiento"
+
+msgid "Otherwise the results stay, to open several connections in a row."
+msgstr "Si no, los resultados se quedan, para abrir varias conexiones seguidas."
+
+msgid "Approximate search"
+msgstr "Búsqueda aproximada"
+
+msgid "Off, the search looks for the exact text, whatever the case."
+msgstr "Desactivada, la búsqueda busca el texto exacto, sin distinguir mayúsculas."
+
+msgid "Also finds the letters in order, even far apart."
+msgstr "También encuentra las letras en orden, aunque estén separadas."
+
+msgid "Date format"
+msgstr "Formato de fecha"
+
+msgid "The two fixed formats give the time in 24-hour format in the tooltip."
+msgstr "Los dos formatos fijos muestran la hora en formato de 24 h en la descripción emergente."
+
+msgid "Date column and tooltip of the SFTP listing."
+msgstr "Columna de fecha y descripción emergente de la lista SFTP."
+
+msgid "Follow Tabby's language"
+msgstr "Seguir el idioma de Tabby"
+
+msgid "Day/month/year (08/10/2026)"
+msgstr "Día/mes/año (08/10/2026)"
+
+msgid "ISO 8601 (2026-10-08)"
+msgstr "ISO 8601 (2026-10-08)"
+
+msgid "Favorite folders"
+msgstr "Carpetas favoritas"
+
+msgid "Sort by this column"
+msgstr "Ordenar por esta columna"
+
+msgid "preparing..."
+msgstr "preparando..."
+
+msgid "Sort by"
+msgstr "Ordenar por"
+
+msgid "Favorites are saved per profile, and this session has none."
+msgstr "Los favoritos se guardan por perfil, y esta sesión no tiene ninguno."
+
+msgid "No favorites yet — add the current folder below."
+msgstr "Aún no hay favoritos — añada la carpeta actual más abajo."
+
+msgid "Add the current folder"
+msgstr "Añadir la carpeta actual"
+
+msgid "Remove the current folder"
+msgstr "Quitar la carpeta actual"
+
+msgid "Collapse all"
+msgstr "Contraer todo"
+
+msgid "Expand all"
+msgstr "Expandir todo"
+
+msgid "Belongs to another session ({label})"
+msgstr "Pertenece a otra sesión ({label})"
+
+msgid "{name}: drop folder not found, delivered to {folder}"
+msgstr "{name}: carpeta de destino no encontrada, entregado en {folder}"
+
+msgid "{name} dropped in {folder}"
+msgstr "{name} soltado en {folder}"
+
+msgid "{name} could not be dropped in {folder}"
+msgstr "{name} no se pudo soltar en {folder}"
+
+msgid "Choose the editor for remote files"
+msgstr "Elegir el editor de archivos remotos"
+
+msgid "Use this editor"
+msgstr "Usar este editor"
+
+msgid "All files"
+msgstr "Todos los archivos"
+
+msgid "Applications"
+msgstr "Aplicaciones"
+
+msgid "Could not read the shortcut {path}"
+msgstr "No se pudo leer el acceso directo {path}"
+
+msgid "No file picker is available to choose an editor"
+msgstr "No hay ningún selector de archivos disponible para elegir un editor"
+
+msgid "editor"
+msgstr "editor"
+
+msgid "Could not launch the editor {path}"
+msgstr "No se pudo iniciar el editor {path}"
+
+msgid "Could not open the \"Open with\" dialog"
+msgstr "No se pudo abrir el cuadro «Abrir con»"
+
+msgid "Editor remembered: {path} — change it in Settings → Better Sidebar"
+msgstr "Editor recordado: {path} — se puede cambiar en Ajustes → Better Sidebar"
+
+msgid "active sessions, SFTP and tunnels"
+msgstr "las sesiones activas, SFTP y los túneles"
+
+msgid "the SFTP panel"
+msgstr "el panel SFTP"
+
+msgid "profile creation and editing"
+msgstr "la creación y edición de perfiles"
+
+msgid "tabby-better-sidebar cannot start on this version of Tabby — see the console for details"
+msgstr "tabby-better-sidebar no puede iniciarse en esta versión de Tabby — vea la consola para más detalles"
+
+msgid "tabby-better-sidebar: {lost} — unavailable on this version of Tabby"
+msgstr "tabby-better-sidebar: {lost} — no disponible en esta versión de Tabby"
+
+msgid "Profile"
+msgstr "Perfil"
+
+msgid "Dragging out to the OS is not available on this installation"
+msgstr "Arrastrar fuera al sistema no está disponible en esta instalación"
+
+msgid "Could not start the drag"
+msgstr "No se pudo iniciar el arrastre"
+
+msgid "Could not prepare {name} for dragging"
+msgstr "No se pudo preparar {name} para arrastrar"
+
+msgid "{name} is ready — drag it again to drop it"
+msgstr "{name} está listo — arrástrelo de nuevo para soltarlo"
+
+msgid "{name} has changed on the server — drag it again to get the current version"
+msgstr "{name} ha cambiado en el servidor — arrástrelo de nuevo para obtener la versión actual"
+
+msgid "Could not download {path}"
+msgstr "No se pudo descargar {path}"
+
+msgid "{name} opened — every save will be sent back to the server"
+msgstr "{name} abierto — cada guardado se enviará al servidor"
+
+msgid "{name} has changed on the server, and your local copy has unsaved changes. Taking the server version will lose those local changes."
+msgstr "{name} ha cambiado en el servidor y su copia local tiene cambios sin guardar. Tomar la versión del servidor hará perder esos cambios locales."
+
+msgid "Take the server version"
+msgstr "Tomar la del servidor"
+
+msgid "Could not refresh {name} from the server"
+msgstr "No se pudo actualizar {name} desde el servidor"
+
+msgid "{name} was refreshed from the server"
+msgstr "{name} se actualizó desde el servidor"
+
+msgid "{name} has changed on the server since it was opened. Saving will overwrite those remote changes. Continue?"
+msgstr "{name} ha cambiado en el servidor desde que se abrió. Guardar sobrescribirá esos cambios remotos. ¿Continuar?"
+
+msgid "{name} was not sent back — the remote file is untouched"
+msgstr "{name} no se reenvió — el archivo remoto está intacto"
+
+msgid "{name} sent back to the server"
+msgstr "{name} reenviado al servidor"
+
+msgid "Could not send {name} back"
+msgstr "No se pudo reenviar {name}"
+
+msgid "here"
+msgstr "aquí"
+
+msgid "folder"
+msgstr "carpeta"
+
+msgid "profile"
+msgstr "perfil"
+
+msgid "snippet default"
+msgstr "valor por defecto del snippet"
+
+msgid "The download of {name} could not start"
+msgstr "La descarga de {name} no pudo iniciarse"
+
+msgid "no file at destination ({path})"
+msgstr "ningún archivo en el destino ({path})"
+
+msgid "{actual} bytes at destination, {expected} expected"
+msgstr "{actual} bytes en el destino, se esperaban {expected}"
+
+msgid "{name}: arrival not verified — {reason}"
+msgstr "{name}: llegada no verificada — {reason}"
+
+msgid "The upload of {name} could not start"
+msgstr "La subida de {name} no pudo iniciarse"
+
+msgid "{name} was sent back, but its permissions could not be restored ({mode})"
+msgstr "{name} se reenvió, pero no se pudieron restablecer sus permisos ({mode})"

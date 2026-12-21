@@ -90,6 +90,7 @@ sidebar-plus-transfers {
     }
 
     .transfer-row {
+        position: relative;
         display: flex;
         align-items: center;
         gap: .25rem;
@@ -106,6 +107,43 @@ sidebar-plus-transfers {
                 opacity: 1;
             }
         }
+    }
+
+    // The progress track along the bottom edge of the row. Absolutely
+    // positioned and 2px tall so it adds no height and shifts no figures.
+    .transfer-progress {
+        position: absolute;
+        left: .25rem;
+        right: .25rem;
+        bottom: 1px;
+        height: 2px;
+        border-radius: 1px;
+        background-color: var(--theme-secondary);
+        overflow: hidden;
+        pointer-events: none;
+    }
+
+    .transfer-progress-fill {
+        height: 100%;
+        width: 0;
+        border-radius: 1px;
+        background-color: var(--theme-primary, #0d6efd);
+        opacity: .8;
+        transition: width 180ms linear;
+    }
+
+    .transfer-session {
+        flex: 0 1 auto;
+        max-width: 7rem;
+        padding: 0 .3rem;
+        border-radius: .6rem;
+        background-color: var(--theme-secondary);
+        color: var(--theme-secondary-fg, var(--theme-fg));
+        font-size: .62rem;
+        line-height: 1.15;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
     }
 
     // The name is the only part allowed to give way: it shrinks and ellipsises
@@ -192,6 +230,22 @@ sidebar-plus-transfers {
         opacity: .7;
     }
 
+    .transfer-done {
+        .transfer-arrow {
+            color: var(--theme-success, var(--bs-success, #2ea043));
+        }
+
+        .transfer-progress-fill {
+            background-color: var(--theme-success, var(--bs-success, #2ea043));
+            opacity: .55;
+        }
+    }
+
+    .transfer-cancelled .transfer-progress-fill {
+        background-color: var(--theme-danger, var(--bs-danger, #dc3545));
+        opacity: .55;
+    }
+
     .transfer-cancelled .transfer-name {
         opacity: .55;
         text-decoration: line-through;
@@ -207,6 +261,14 @@ sidebar-plus-transfers {
 
         .transfer-figure {
             color: var(--bs-danger);
+        }
+
+        .transfer-arrow {
+            color: var(--theme-danger, var(--bs-danger, #dc3545));
+        }
+
+        .transfer-progress-fill {
+            background-color: var(--theme-danger, var(--bs-danger, #dc3545));
         }
     }
 }

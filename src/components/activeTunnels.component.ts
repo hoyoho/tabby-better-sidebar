@@ -40,8 +40,12 @@ export class SidebarPlusActiveTunnelsComponent {
     }
 
     toggleActiveTunnels (): void {
-        this.activeTunnelsCollapsed = !this.activeTunnelsCollapsed
-        window.localStorage.sidebarPlusActiveTunnelsCollapsed = this.activeTunnelsCollapsed
+        this.setCollapsed(!this.activeTunnelsCollapsed)
+    }
+
+    setCollapsed (collapsed: boolean): void {
+        this.activeTunnelsCollapsed = collapsed
+        window.localStorage.sidebarPlusActiveTunnelsCollapsed = collapsed
     }
 
     toggleTunnelDetails (index: number, event: MouseEvent): void {

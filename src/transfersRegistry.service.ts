@@ -24,6 +24,27 @@ export interface TransferContext {
     remotePath?: string
     /** The owning SSH tab's display name, same fallback rule as the sessions list. */
     sessionLabel?: string
+    /** The owning SSH tab's identity, from `sessionKeyOf()`. 0 or absent when unknown. */
+    sessionKey?: number
+}
+
+const sessionKeys = new WeakMap<object, number>()
+let nextSessionKey = 1
+
+/**
+ * A numeric identity for one tab for as long as it lives, 0 for none.
+ * Stored in a WeakMap so history entries never retain closed tabs in memory.
+ */
+export function sessionKeyOf (tab: object|null|undefined): number {
+    if (!tab) {
+        return 0
+    }
+    let key = sessionKeys.get(tab)
+    if (!key) {
+        key = nextSessionKey++
+        sessionKeys.set(tab, key)
+    }
+    return key
 }
 
 /**
@@ -66,8 +87,23 @@ export interface TransferEntry {
     remotePath: string
     /** Which session carries it. Empty when the starter never said. */
     sessionLabel: string
+    /** That session's identity, see `sessionKeyOf()`. 0 when the starter never said. */
+    sessionKey: number
+    /** True when the row belongs to a known session other than the one on screen. */
+    otherSession: boolean
     /** The row's whole tooltip, composed once — name, remote path and session on their own lines. */
     tooltip: string
+    /** Single Font Awesome class for the row's icon. */
+    icon: string
+}
+
+function iconFor (direction: TransferDirection, state: TransferState): string {
+    switch (state) {
+        case 'done': return 'fa-check'
+        case 'cancelled': return 'fa-ban'
+        case 'unsound': return 'fa-circle-exclamation'
+        default: return direction === 'down' ? 'fa-arrow-down' : 'fa-arrow-up'
+    }
 }
 
 /** How often the visible figures are recomputed while something is running. */
@@ -149,6 +185,8 @@ export class SidebarPlusTransfersService {
     summary = ''
     /** The full breakdown, on hover: the badge itself only has room for what matters now. */
     summaryTitle = ''
+    /** `sessionKeyOf()` of the focused pane, kept current by LiveStateService. */
+    private currentSessionKey = 0
     private counter = 0
     private timer: ReturnType<typeof setInterval>|null = null
 
@@ -233,10 +271,11 @@ export class SidebarPlusTransfersService {
         this.zone.run(() => {
             const size = transfer.getSize()
             const now = Date.now()
+            const direction: TransferDirection = transfer instanceof FileDownload ? 'down' : 'up'
             const entry: TransferEntry = {
                 id: this.counter++,
                 transfer,
-                direction: transfer instanceof FileDownload ? 'down' : 'up',
+                direction,
                 name: transfer.getName(),
                 size,
                 percent: 0,
@@ -254,8 +293,12 @@ export class SidebarPlusTransfersService {
                 handoverUntil: 0,
                 remotePath: context?.remotePath ?? '',
                 sessionLabel: context?.sessionLabel ?? '',
+                sessionKey: context?.sessionKey ?? 0,
+                otherSession: false,
                 tooltip: '',
+                icon: iconFor(direction, 'active'),
             }
+            entry.otherSession = this.isOtherSession(entry)
             entry.tooltip = this.composeTooltip(entry)
             this.entries.unshift(entry)
             this.refreshSummary()
@@ -280,7 +323,23 @@ export class SidebarPlusTransfersService {
         }
         entry.remotePath = context.remotePath ?? entry.remotePath
         entry.sessionLabel = context.sessionLabel ?? entry.sessionLabel
+        entry.sessionKey = context.sessionKey ?? entry.sessionKey
+        entry.otherSession = this.isOtherSession(entry)
         entry.tooltip = this.composeTooltip(entry)
+    }
+
+    setCurrentSession (key: number): void {
+        if (key === this.currentSessionKey) {
+            return
+        }
+        this.currentSessionKey = key
+        for (const entry of this.entries) {
+            entry.otherSession = this.isOtherSession(entry)
+        }
+    }
+
+    private isOtherSession (entry: TransferEntry): boolean {
+        return !!entry.sessionLabel && entry.sessionKey !== 0 && entry.sessionKey !== this.currentSessionKey
     }
 
     /** One line each, present parts only: the tooltip is read on hover, not parsed. */
@@ -486,6 +545,7 @@ export class SidebarPlusTransfersService {
     /** Freezes a finished line: the duration it took, and no figure that keeps moving. */
     private finish (entry: TransferEntry, state: TransferState, now: number): void {
         entry.state = state
+        entry.icon = iconFor(entry.direction, state)
         entry.elapsedLabel = formatDuration((now - entry.startedAtMs) / 1000)
         entry.etaLabel = ''
         entry.speedLabel = ''

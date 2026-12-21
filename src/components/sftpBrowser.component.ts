@@ -19,8 +19,8 @@ import { SidebarPlusTempFilesService } from '../tempFiles.service'
 import { SftpTransfers } from '../transfers'
 import { SidebarPlusTransfersService } from '../transfersRegistry.service'
 import { clampInViewport } from '../viewport'
-import { extension as formatExtension, fullDate as formatFullDate, humanSize as formatSize, isHidden as formatIsHidden, longMode as formatLongMode, octalMode as formatOctalMode, sameEntry as sameSftpEntry, shortDate as formatShortDate } from '../sftpFormat'
-import { reuseListingRows, sortAndFilterListing } from '../sftpListing'
+import { extension as formatExtension, fullDate as formatFullDate, humanSize as formatSize, isHidden as formatIsHidden, longMode as formatLongMode, normalizeSftpDateFormat, octalMode as formatOctalMode, sameEntry as sameSftpEntry, SftpDateFormat, shortDate as formatShortDate } from '../sftpFormat'
+import { reuseListingRows, SftpSortKey, sortAndFilterListing } from '../sftpListing'
 import { overwritePrompt } from '../sftpMessages'
 import { SftpDropController } from '../sftpDrop'
 import { SftpFileOperationsController } from '../sftpFileOps'
@@ -43,6 +43,15 @@ export interface SftpRow {
     hidden: boolean
     /** Formatted values, positionally aligned with `visibleColumns`. */
     cells: string[]
+}
+
+/**
+ * The one spelling a favorite folder is stored and compared under.
+ * Trailing slash dropped, except on the root itself.
+ */
+function normalizeFavoritePath (value: string): string {
+    const normalized = posix.normalize(value)
+    return normalized.length > 1 && normalized.endsWith('/') ? normalized.slice(0, -1) : normalized
 }
 
 /** An optional column of the file list. The name column is not one of these — it is always shown. */
@@ -137,9 +146,64 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
      * destroys the node between mousedown and mouseup and Chromium then
      * drops the click entirely. Tracking by stable id/key keeps the nodes.
      */
+    ////// SORTING //////
+    get sortOptions (): { key: SftpSortKey, label: string }[] {
+        return [
+            { key: 'name', label: this.i18n.t('Name') },
+            { key: 'date', label: this.i18n.t('Date') },
+            { key: 'size', label: this.i18n.t('Size') },
+        ]
+    }
+
+    private static readonly SORT_DEFAULT_DESCENDING: Record<SftpSortKey, boolean> = {
+        name: false,
+        date: true,
+        size: true,
+    }
+
+    get sortKey (): SftpSortKey {
+        const key = this.config.store.sidebarPlus?.sftpSortKey
+        return key === 'date' || key === 'size' ? key : 'name'
+    }
+
+    get sortDescending (): boolean {
+        return this.config.store.sidebarPlus?.sftpSortDescending ?? false
+    }
+
+    sortByName (): void {
+        this.sortBy('name')
+    }
+
+    get isSortedByName (): boolean {
+        return this.sortKey === 'name'
+    }
+
+    sortKeyForColumn (column: SftpColumn): SftpSortKey|null {
+        return column.id === 'date' || column.id === 'size' ? column.id : null
+    }
+
+    onHeaderClick (column: SftpColumn): void {
+        const key = this.sortKeyForColumn(column)
+        if (key) {
+            this.sortBy(key)
+        }
+    }
+
+    sortBy (key: SftpSortKey): void {
+        const descending = key === this.sortKey
+            ? !this.sortDescending
+            : SidebarPlusSftpBrowserComponent.SORT_DEFAULT_DESCENDING[key]
+        this.config.store.sidebarPlus.sftpSortKey = key
+        this.config.store.sidebarPlus.sftpSortDescending = descending
+        this.config.save()
+        this.resetRenderChunk()
+    }
+
     trackColumn = (_index: number, column: SftpColumn): string => column.id
 
     trackToggle = (_index: number, toggle: { key: string }): string => toggle.key
+
+    trackSortOption = (_index: number, option: { key: SftpSortKey }): SftpSortKey => option.key
 
     /**
      * Full paths of every selected entry — files and folders mixed freely.
@@ -193,11 +257,11 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
         @Inject(SFTPContextMenuItemProvider) contextMenuProviders: SFTPContextMenuItemProvider[],
     ) {
         super(ngbModalService, notify, platform, translate, contextMenuProviders)
-        const transfers = new SftpTransfers(platform, notices, registry)
+        const transfers = new SftpTransfers(platform, notices, registry, i18n)
         this.fileTransfers = transfers
         this.platformSvc = platform
-        this.editor = new SftpRemoteEditor(notices, editors, transfers, temp, (message, confirmLabel) => this.ask(message, confirmLabel), zone)
-        this.dragOut = new SftpDragOut(notices, zone, transfers, temp)
+        this.editor = new SftpRemoteEditor(notices, editors, transfers, temp, (message, confirmLabel) => this.ask(message, confirmLabel), zone, i18n)
+        this.dragOut = new SftpDragOut(notices, zone, transfers, temp, i18n)
         this.drop = new SftpDropController(
             config,
             zone,
@@ -211,8 +275,10 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
                 getSftp: () => this.sftp,
                 getPath: () => this.path,
                 getDisplayedFiles: () => this.displayedFiles,
+                getFileByPath: fullPath => this.fileByPath(fullPath),
                 getSelection: () => this.selection,
                 getSessionLabel: () => this._sessionLabel,
+                getSessionKey: () => this.sessionKey,
                 isDirectoryEntry: item => this.isDirectoryEntry(item),
                 resolveSymlink: item => this.resolveSymlink(item),
                 refreshListing: () => this.refreshListing(),
@@ -246,6 +312,12 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
     /** The constructor's `platform` goes to `super` — kept under our own name for the routes below. */
     private readonly platformSvc: PlatformService
 
+    /**
+     * Id of the profile the bound tab was opened from, set by the host panel.
+     * Keys the favorite folders; `null` for quick-connect tabs without a profile.
+     */
+    profileId: string|null = null
+
     private _sessionLabel: string|null = null
     /**
      * Display name of the SSH tab this panel serves, set by the host panel at
@@ -260,6 +332,15 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
 
     get sessionLabel (): string|null {
         return this._sessionLabel
+    }
+
+    /** Same tab's identity from `sessionKeyOf()`, stamped on transfer lines next to `sessionLabel`. */
+    set sessionKey (value: number) {
+        this.fileTransfers.sessionKey = value
+    }
+
+    get sessionKey (): number {
+        return this.fileTransfers.sessionKey
     }
 
     /**
@@ -364,7 +445,7 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
             await super.download(itemPath, mode, size)
             return
         }
-        const url = this.dragServer.offer(this.sftp, item, this._sessionLabel ?? undefined)
+        const url = this.dragServer.offer(this.sftp, item, this._sessionLabel ?? undefined, this.sessionKey)
         if (!url) {
             await super.download(itemPath, mode, size)
             return
@@ -489,7 +570,7 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
 
     private async autoRefresh (): Promise<void> {
         if (!this.sftp || this.fileOps.isDeleting || this.editingPath !== null
-            || this.backgroundMenuOpen || this.displayMenuOpen) {
+            || this.backgroundMenuOpen || this.displayMenuOpen || this.favoritesMenuOpen) {
             return
         }
         await this.refreshListing()
@@ -545,6 +626,8 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
     backgroundMenuOpen = false
     /** Columns and display toggles. Opened by right-clicking the header — where SFTP+ puts it, and where one looks for column settings — or from the background menu. */
     displayMenuOpen = false
+    /** Favorite folders of the bound profile, from the toolbar star. Shares the position fields below. */
+    favoritesMenuOpen = false
     backgroundMenuX = 0
     backgroundMenuY = 0
     /** Set when either menu opens, consumed once in ngAfterViewChecked — a menu has no measurable size until Angular has rendered it (piège #30). */
@@ -575,6 +658,7 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
         this.backgroundMenuY = event.clientY
         this.backgroundMenuOpen = !onHeader
         this.displayMenuOpen = onHeader
+        this.favoritesMenuOpen = false
         this.backgroundMenuDirty = true
     }
 
@@ -588,14 +672,25 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
      */
     @HostListener('document:click', ['$event'])
     onDocumentClick (event: MouseEvent): void {
-        if (!this.backgroundMenuOpen && !this.displayMenuOpen) {
+        if (!this.backgroundMenuOpen && !this.displayMenuOpen && !this.favoritesMenuOpen) {
             return
         }
-        if ((event.target as HTMLElement).closest('.sftp-floating-menu')) {
+        const target = event.target as HTMLElement
+        if (target.closest('.sftp-floating-menu')) {
             return
         }
+        if (target.closest('.sftp-favorites-button')) {
+            return
+        }
+        this.closeFloatingMenus()
+    }
+
+    /** Closes any open toolbar or context floating menu (e.g. on outside click or panel detach). */
+    closeFloatingMenus (): void {
         this.backgroundMenuOpen = false
         this.displayMenuOpen = false
+        this.favoritesMenuOpen = false
+        this.backgroundMenuDirty = false
     }
 
     ngAfterViewChecked (): void {
@@ -642,8 +737,77 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
     /** Swaps one menu for the other in place, so the display settings appear where the cursor already is. */
     openDisplayMenu (): void {
         this.backgroundMenuOpen = false
+        this.favoritesMenuOpen = false
         this.displayMenuOpen = true
         this.backgroundMenuDirty = true
+    }
+
+    ////// FAVORITE FOLDERS //////
+    get favorites (): string[] {
+        if (!this.profileId) {
+            return []
+        }
+        return this.config.store.sidebarPlus?.sftpFavorites?.[this.profileId] ?? []
+    }
+
+    get isCurrentFavorite (): boolean {
+        const current = normalizeFavoritePath(this.path)
+        return this.favorites.some(p => normalizeFavoritePath(p) === current)
+    }
+
+    toggleFavoritesMenu (event: MouseEvent): void {
+        if (this.favoritesMenuOpen) {
+            this.favoritesMenuOpen = false
+            return
+        }
+        const button = (event.currentTarget as HTMLElement).getBoundingClientRect()
+        this.backgroundMenuOpen = false
+        this.displayMenuOpen = false
+        this.backgroundMenuX = button.left
+        this.backgroundMenuY = button.bottom + 2
+        this.favoritesMenuOpen = true
+        this.backgroundMenuDirty = true
+    }
+
+    goToFavorite (favPath: string): void {
+        this.favoritesMenuOpen = false
+        void this.navigate(favPath)
+    }
+
+    toggleCurrentFavorite (): void {
+        if (this.isCurrentFavorite) {
+            this.removeFavorite(this.path)
+        } else {
+            this.addFavorite(this.path)
+        }
+    }
+
+    addFavorite (favPath: string): void {
+        const normalized = normalizeFavoritePath(favPath)
+        if (!this.profileId || this.favorites.some(p => normalizeFavoritePath(p) === normalized)) {
+            return
+        }
+        this.saveFavorites([...this.favorites, normalized])
+    }
+
+    removeFavorite (favPath: string): void {
+        if (!this.profileId) {
+            return
+        }
+        const normalized = normalizeFavoritePath(favPath)
+        this.saveFavorites(this.favorites.filter(p => normalizeFavoritePath(p) !== normalized))
+    }
+
+    private saveFavorites (paths: string[]): void {
+        const all: Record<string, string[]> = { ...(this.config.store.sidebarPlus.sftpFavorites ?? {}) }
+        if (paths.length) {
+            all[this.profileId!] = paths
+        } else {
+            // eslint-disable-next-line @typescript-eslint/no-dynamic-delete
+            delete all[this.profileId!]
+        }
+        this.config.store.sidebarPlus.sftpFavorites = all
+        this.config.save()
     }
 
     /**
@@ -1266,41 +1430,40 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
         source: SFTPFile[]
         showHidden: boolean
         foldersFirst: boolean
+        sortKey: SftpSortKey
+        sortDescending: boolean
         result: SFTPFile[]
     }|null = null
 
     /**
      * What the list actually renders: `filteredFileList` sorted, and with the
      * dotfiles dropped when the user asked for it.
-     *
-     * A getter rather than a field kept in sync, because `filteredFileList` is
-     * rebuilt by the inherited — and private — `updateFilteredList()`, with no
-     * hook to piggyback on. Which makes this run on every change detection
-     * pass, hence the cache: sorting a large directory several times a second,
-     * and handing Angular a new array each time for it to diff, is a cost
-     * neither side needs to pay. `updateFilteredList()` always *reassigns*
-     * `filteredFileList` rather than mutating it, so reference equality is a
-     * sound invalidation signal.
      */
     get displayedFiles (): SFTPFile[] {
         const showHidden = this.isToggleOn('sftpShowHidden')
         const foldersFirst = this.isToggleOn('sftpFoldersFirst')
+        const sortKey = this.sortKey
+        const sortDescending = this.sortDescending
         const cached = this.displayCache
         if (cached
             && cached.source === this.filteredFileList
             && cached.showHidden === showHidden
-            && cached.foldersFirst === foldersFirst) {
+            && cached.foldersFirst === foldersFirst
+            && cached.sortKey === sortKey
+            && cached.sortDescending === sortDescending) {
             return cached.result
         }
 
         const files = sortAndFilterListing(this.filteredFileList, {
             showHidden,
             foldersFirst,
+            sortKey,
+            sortDescending,
             locale: this.locale.getLocale(),
             isHidden: file => this.isHidden(file),
         })
 
-        this.displayCache = { source: this.filteredFileList, showHidden, foldersFirst, result: files }
+        this.displayCache = { source: this.filteredFileList, showHidden, foldersFirst, sortKey, sortDescending, result: files }
         return files
     }
 
@@ -1312,7 +1475,26 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
         return row.item.fullPath
     }
 
-    private rowCache: { source: SFTPFile[], columns: SftpColumn[], result: SftpRow[] }|null = null
+    trackByFavorite (_index: number, path: string): string {
+        return path
+    }
+
+    private rowCache: { source: SFTPFile[], columns: SftpColumn[], dateFormat: SftpDateFormat, result: SftpRow[] }|null = null
+
+    private pathIndex: { source: SFTPFile[], map: Map<string, SFTPFile> }|null = null
+
+    /**
+     * O(1) lookup of a displayed entry by fullPath, rebuilt only when
+     * `displayedFiles` returns a new array reference. Keeps `dragover` cheap
+     * on large directories.
+     */
+    private fileByPath (fullPath: string): SFTPFile|null {
+        const source = this.displayedFiles
+        if (this.pathIndex?.source !== source) {
+            this.pathIndex = { source, map: new Map(source.map(file => [file.fullPath, file])) }
+        }
+        return this.pathIndex.map.get(fullPath) ?? null
+    }
 
     /**
      * The rows as the template consumes them: everything formatted up front.
@@ -1327,15 +1509,17 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
     get rows (): SftpRow[] {
         const source = this.displayedFiles
         const columns = this.visibleColumns
+        const dateFormat = this.dateFormat
         const cached = this.rowCache
-        if (cached && cached.source === source && cached.columns === columns) {
+        if (cached && cached.source === source && cached.columns === columns && cached.dateFormat === dateFormat) {
             return cached.result
         }
         // Rows whose entry object survived the merge are reused as they are:
         // after a refresh where one file changed, only that file is formatted
         // again. `applyListing()` is what makes this work — it keeps the
         // existing object for every unchanged entry.
-        const previous = cached?.columns === columns ? cached.result : []
+        const reusable = cached?.columns === columns && cached?.dateFormat === dateFormat
+        const previous = reusable ? cached.result : []
         const result = reuseListingRows(source, previous, item => ({
             item,
             icon: this.getIcon(item),
@@ -1343,7 +1527,7 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
             hidden: this.isHidden(item),
             cells: columns.map(column => this.cellValue(column, item)),
         }))
-        this.rowCache = { source, columns, result }
+        this.rowCache = { source, columns, dateFormat, result }
         return result
     }
 
@@ -1377,16 +1561,24 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
     /** The observer watching the "load more" sentinel — created and torn down by `loadMoreSentinelRef`'s setter below as the sentinel itself appears and disappears. */
     private loadMoreObserver: IntersectionObserver|null = null
 
+    private visibleRowsCache: { rows: SftpRow[], renderCount: number, result: SftpRow[] }|null = null
+
     /**
      * What the template's `*ngFor` actually loops over. Bounding the DOM
      * node count is the entire point of this section, so the slice has to be
      * what is consumed, not `rows` itself — sort, zebra, columns and
      * selection all stay computed over the full list upstream of this.
-     * `slice()` on an array that never grew past `renderCount` costs nothing
-     * of note, and a short directory never pays for anything past this call.
+     * Cached so unchanged CD passes reuse the exact array reference.
      */
     get visibleRows (): SftpRow[] {
-        return this.rows.slice(0, this.renderCount)
+        const rows = this.rows
+        const cached = this.visibleRowsCache
+        if (cached && cached.rows === rows && cached.renderCount === this.renderCount) {
+            return cached.result
+        }
+        const result = rows.slice(0, this.renderCount)
+        this.visibleRowsCache = { rows, renderCount: this.renderCount, result }
+        return result
     }
 
     /** Whether more of `rows` exists past what is rendered — gates the sentinel row and, through it, the observer. False for any listing at or under `RENDER_CHUNK`, which is what makes a short directory render exactly as it did before this feature existed: no sentinel, no observer, nothing new. */
@@ -1497,12 +1689,16 @@ export class SidebarPlusSftpBrowserComponent extends SFTPPanelComponent implemen
      * Electron reports en-US whatever the OS says, which would put `7/23/2026`
      * in an otherwise French panel — and, worse, silently swap day and month.
      */
+    get dateFormat (): SftpDateFormat {
+        return normalizeSftpDateFormat(this.config.store.sidebarPlus?.sftpDateFormat)
+    }
+
     shortDate (value: Date): string {
-        return formatShortDate(value, this.locale.getLocale())
+        return formatShortDate(value, this.locale.getLocale(), this.dateFormat)
     }
 
     fullDate (value: Date): string {
-        return formatFullDate(value, this.locale.getLocale())
+        return formatFullDate(value, this.locale.getLocale(), this.dateFormat)
     }
 
     /** Permissions as the octal triplet — see [[formatOctalMode]]. */
